@@ -78,6 +78,8 @@ mod imp {
         package: Option<Arc<PackageInfo>>,
         /// Told of fatal errors ([`Bundle::trial`]).
         trial: Option<Arc<dyn crate::Trial>>,
+        /// The engine's state while JS runs, for `ref.measureNow()`.
+        lend: Rc<crate::lend::Lend>,
     }
 
     impl Script {
@@ -168,6 +170,11 @@ mod imp {
             host.set_line_extent_measurer(Box::new(move |font, text| {
                 nsh_core::canvas::line_extent(&*line_engine, font, text)
             }));
+            // `ref.measureNow()` lays out with the state the engine lends
+            // to each call into JS.
+            let lend = Rc::new(crate::lend::Lend::default());
+            let lent = lend.clone();
+            host.set_layout_measurer(Box::new(move |ops, id| lent.measure(ops, id)));
             host.set_environment(environment);
             host.set_displays(displays);
             host.set_tokens(tokens);
@@ -191,6 +198,7 @@ mod imp {
                 stop,
                 package: bundle.package.clone(),
                 trial: bundle.trial.clone(),
+                lend,
             };
             // The chunks that come with the bundle: the entry may import
             // them statically, `import()` without waiting.
@@ -273,6 +281,11 @@ mod imp {
                     &err.message,
                 ),
             }
+        }
+
+        /// Where the engine lends its state to the JS it calls.
+        pub(crate) fn lend(&self) -> &crate::lend::Lend {
+            &self.lend
         }
 
         pub(crate) fn dispatch_event(&self, id: NodeId, event: EventKind, payload: &EventPayload) {
@@ -595,6 +608,10 @@ mod stub {
         }
 
         pub(crate) fn stop(&self, _: String) {
+            match *self {}
+        }
+
+        pub(crate) fn lend(&self) -> &crate::lend::Lend {
             match *self {}
         }
     }

@@ -28,6 +28,7 @@ pub mod logging;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod perf;
+mod lend;
 mod script;
 #[cfg_attr(not(feature = "shader"), path = "shader_off.rs")]
 pub mod shader;
@@ -2574,6 +2575,23 @@ impl<M: TextEngine + 'static> LocalEngine<M> {
         self.driver.state.core.key_interest(id)
     }
 
+    /// `ref.measureNow()` from JS that runs outside the engine's calls into
+    /// it (a browser's own task): applies `ops` (what JS queued, in order),
+    /// lays the result out and measures node `id`. What the layout changed
+    /// goes out with the next [`LocalEngine::pump`]'s batch.
+    pub fn measure_now(&mut self, ops: Vec<Op>, id: NodeId) -> Option<nsh_core::Measurement> {
+        let _clock = self.driver.clock.enter();
+        let _context = self.driver.context.enter();
+        let driver = &mut *self.driver;
+        let measured = lend::LayOut::measure_now(&mut driver.state, ops, id);
+        if let Some(reason) = driver.state.stop_reason.take()
+            && let Some(script) = &driver.script
+        {
+            script.stop(reason);
+        }
+        measured
+    }
+
     /// Handles the input sent since the last call, runs what is due
     /// (timers, tasks) and commits. Returns when to call again at the
     /// latest (sooner if input arrives); `None`: only for input.
@@ -2903,6 +2921,7 @@ impl<M: TextEngine + 'static> Driver<M> {
             frame_turn: false,
             frames_seen: false,
             ops: Vec::new(),
+            stop_reason: None,
             binds: Vec::new(),
             events: Vec::new(),
             trace: config.trace,
@@ -3051,7 +3070,7 @@ impl<M: TextEngine + 'static> Driver<M> {
         // Workers may finish while the first bundle evaluates. Deliver their
         // completions even when the startup drain already consumed their wakeup.
         if let Some(script) = script {
-            script.run_system();
+            lent(script, state, || script.run_system());
         }
         state.load_fonts(script, assets.as_deref(), &**sink);
         // A TSX app's windows of its own (the update prompt) render beside
@@ -3081,7 +3100,7 @@ impl<M: TextEngine + 'static> Driver<M> {
             sink.root_resized(id, size);
         }
         state.report_handled(&**sink);
-        state.net.pump(script, &mut state.core);
+        state.pump_network(script);
         state.load_chunks(script, &**sink);
         state.request_frame(script, &**sink);
         driver.check_stopped();
@@ -3361,10 +3380,10 @@ impl<M: TextEngine + 'static> Driver<M> {
         let hot = std::mem::take(&mut state.hot);
         if let Some(script) = script {
             for update in hot {
-                script.hot_update(update, &**sink);
+                lent(script, state, || script.hot_update(update, &**sink));
             }
-            script.run_timers(nsh_core::time::now());
-            script.run_system();
+            lent(script, state, || script.run_timers(nsh_core::time::now()));
+            lent(script, state, || script.run_system());
         }
         state.core.run_component_tasks();
         // What JS timers and Rust component tasks took; a Rust component
@@ -3391,7 +3410,7 @@ impl<M: TextEngine + 'static> Driver<M> {
             sink.root_resized(id, size);
         }
         state.report_handled(&**sink);
-        state.net.pump(script, &mut state.core);
+        state.pump_network(script);
         state.load_chunks(script, &**sink);
         state.request_frame(script, &**sink);
         self.check_stopped();
@@ -3564,6 +3583,9 @@ struct State<M: TextEngine> {
     /// every turn, or it would wait for good.
     frames_seen: bool,
     ops: Vec<Op>,
+    /// Why the app must stop, found while JS ran (an op a synchronous
+    /// measurement applied was fatal): the JS call's caller stops it.
+    stop_reason: Option<String>,
     /// List render requests not yet sent to JS.
     binds: Vec<ListBind>,
     /// Events raised by the core (e.g. `onLoadMore`, `onLayout`).
@@ -3713,8 +3735,14 @@ impl Net {
     }
 
     /// Hands what JS and the components' tasks asked of their requests to
-    /// the network.
-    fn pump<M: TextEngine>(&mut self, script: Option<&Script>, core: &mut Core<M>) {
+    /// the network; JS's requests the app may not make go to `refused_js`
+    /// (the caller tells JS, with the state lent).
+    fn pump<M: TextEngine>(
+        &mut self,
+        script: Option<&Script>,
+        core: &mut Core<M>,
+        refused_js: &mut Vec<(u32, access::Refused)>,
+    ) {
         let mut abandoned = std::mem::take(&mut self.abandoned);
         core.take_fetches(&mut self.tasks, &mut abandoned);
         for id in abandoned.drain(..) {
@@ -3735,7 +3763,7 @@ impl Net {
             match op {
                 FetchOp::Start(request) => {
                     if let Err(refused) = self.request(who, request) {
-                        script.fetch_refused(id, &refused.message, &refused.url);
+                        refused_js.push((id, refused));
                     }
                 }
                 FetchOp::Send(chunk) => {
@@ -4009,7 +4037,7 @@ impl Net {
     }
 }
 
-impl<M: TextEngine> State<M> {
+impl<M: TextEngine + 'static> State<M> {
     /// Hands the events taken from the core (`self.events`) out, in order:
     /// those on a Rust component's nodes to the component, the rest to JS.
     fn deliver_events(&mut self, script: Option<&Script>) {
@@ -4018,18 +4046,11 @@ impl<M: TextEngine> State<M> {
             match event {
                 JsEvent::Event(id, event, payload) => {
                     if matches!(event, EventKind::KeyDown | EventKind::KeyUp) {
-                        dispatch_key(
-                            script,
-                            &mut self.core,
-                            &mut self.key_path,
-                            id,
-                            event,
-                            &payload,
-                        );
+                        dispatch_key(script, self, id, event, &payload);
                     } else if !self.core.component_event(id, event, &payload)
                         && let Some(script) = script
                     {
-                        script.dispatch_event(id, event, &payload);
+                        lent(script, self, || script.dispatch_event(id, event, &payload));
                     }
                 }
                 JsEvent::LayoutListener {
@@ -4043,7 +4064,7 @@ impl<M: TextEngine> State<M> {
                 // Without JS nothing waits for them.
                 other => {
                     if let Some(script) = script {
-                        script.deliver(other);
+                        lent(script, self, || script.deliver(other));
                     }
                 }
             }
@@ -4064,11 +4085,61 @@ impl<M: TextEngine> State<M> {
         }
         // A task's posts come before its result, as in `commit`.
         if let Some(script) = script {
-            script.run_posted();
+            lent(script, self, || script.run_posted());
         }
         self.core.take_events(&mut self.events);
         self.deliver_events(script);
     }
+}
+
+impl<M: TextEngine + 'static> lend::LayOut for State<M> {
+    fn measure_now(&mut self, mut ops: Vec<Op>, id: NodeId) -> Option<nsh_core::Measurement> {
+        // The ops this turn took and has not applied yet come first
+        // (`commit` takes them before it hands the events to JS).
+        let mut all = std::mem::take(&mut self.ops);
+        all.append(&mut ops);
+        self.apply_ops(&mut all);
+        self.ops = all;
+        if self.stop_reason.is_some() {
+            return None;
+        }
+        self.core.lay_out_now();
+        // What the layout raised (`onLayout`, lists to bind) goes to JS in
+        // the turn's next round.
+        self.core.take_list_binds(&mut self.binds);
+        self.core.take_events(&mut self.events);
+        self.core.measure(id)
+    }
+}
+
+impl<M: TextEngine + 'static> State<M> {
+    /// Applies `ops` (leaving it empty), in order. A fatal one drops the
+    /// rest, releasing what they hold for Rust classes, and notes why the
+    /// app stops (`stop_reason`): its caller stops it.
+    fn apply_ops(&mut self, ops: &mut Vec<Op>) {
+        let mut ops = ops.drain(..);
+        while let Some(op) = ops.next() {
+            self.nodes_changed_since_gc |= changes_nodes(&op);
+            match self.core.apply(op) {
+                Ok(()) => {}
+                Err(err) if err.is_fatal() => {
+                    self.core.discard_ops(ops.by_ref());
+                    self.stop_reason.get_or_insert(match err {
+                        ApplyError::TooManyNodes(max) => {
+                            format!("the app created more than {max} nodes and was stopped")
+                        }
+                        ApplyError::TooDeep(max) => {
+                            format!("the app nested views more than {max} deep and was stopped")
+                        }
+                        other => format!("the app sent an invalid op ({other:?}) and was stopped"),
+                    });
+                    break;
+                }
+                Err(err) => log::error!("invalid op: {err:?}"),
+            }
+        }
+    }
+
     /// Ends the measured wake-up that began at `started`
     /// ([`EngineControl::set_perf_monitor`]).
     fn record_perf(&mut self, started: Option<Instant>) {
@@ -4102,7 +4173,9 @@ impl<M: TextEngine> State<M> {
         if let Some((id, touch)) = self.touch_move.take()
             && let Some(script) = script
         {
-            script.dispatch_event(id, EventKind::Touch, &EventPayload::Touch(touch));
+            lent(script, self, || {
+                script.dispatch_event(id, EventKind::Touch, &EventPayload::Touch(touch))
+            });
         }
     }
 
@@ -4132,7 +4205,9 @@ impl<M: TextEngine> State<M> {
                 continue;
             }
             if let Some(script) = script {
-                script.dispatch_event(id, EventKind::MouseMove, &payload);
+                lent(script, self, || {
+                    script.dispatch_event(id, EventKind::MouseMove, &payload)
+                });
             }
         }
     }
@@ -4146,6 +4221,17 @@ impl<M: TextEngine> State<M> {
             .min()
     }
 
+    /// Runs the network's work, then tells JS of the requests it may not
+    /// make (rejecting their `fetch`).
+    fn pump_network(&mut self, script: Option<&Script>) {
+        let mut refused = Vec::new();
+        self.net.pump(script, &mut self.core, &mut refused);
+        let Some(script) = script else { return };
+        for (id, refused) in refused {
+            lent(script, self, || script.fetch_refused(id, &refused.message, &refused.url));
+        }
+    }
+
     /// Sends the `onScroll` events that are due.
     fn dispatch_scroll_events(&mut self, script: Option<&Script>) {
         if self.scroll_events.is_empty() {
@@ -4156,6 +4242,7 @@ impl<M: TextEngine> State<M> {
         let core = &self.core;
         self.scroll_events
             .retain(|&id, _| core.scroll_listener(id).is_some());
+        let mut due = Vec::new();
         for (&id, e) in &mut self.scroll_events {
             if !e.pending || e.last.is_some_and(|t| now < t + e.throttle) {
                 continue;
@@ -4172,11 +4259,16 @@ impl<M: TextEngine> State<M> {
                 ("size", PayloadValue::Size(e.viewport)),
                 ("zoomScale", n(e.zoom)),
             ]);
+            due.push((id, payload));
+        }
+        // Sent once the table is not borrowed: JS handling one may change it
+        // (lay out now, `ref.measureNow()`).
+        for (id, payload) in due {
             // A Rust component's scroll view is the component's.
             if !self.core.component_event(id, EventKind::Scroll, &payload)
                 && let Some(script) = script
             {
-                script.dispatch_event(id, EventKind::Scroll, &payload);
+                lent(script, self, || script.dispatch_event(id, EventKind::Scroll, &payload));
             }
         }
     }
@@ -4314,7 +4406,7 @@ impl<M: TextEngine> State<M> {
             let js_start = Instant::now();
             // Without JS, lists bind nowhere (Rust components' lists bind in
             // the core).
-            let binds = self.binds.drain(..);
+            let binds = std::mem::take(&mut self.binds);
             if let Some(script) = script {
                 // What JS queued before this round (a timer, a handler) may
                 // change a list's items, and the core works out the overscan
@@ -4324,7 +4416,7 @@ impl<M: TextEngine> State<M> {
                 script.take_ops(&mut self.ops);
                 let unapplied = !self.ops.is_empty();
                 for bind in binds {
-                    script.bind_list(bind.list, &bind.binds);
+                    lent(script, self, || script.bind_list(bind.list, &bind.binds));
                 }
                 script.take_ops(&mut self.ops);
                 let mut binds = Vec::new();
@@ -4334,7 +4426,7 @@ impl<M: TextEngine> State<M> {
                     self.core.take_paced_list_binds(1, &mut binds);
                     for bind in binds.drain(..) {
                         paced.cells += bind.binds.len();
-                        script.bind_list(bind.list, &bind.binds);
+                        lent(script, self, || script.bind_list(bind.list, &bind.binds));
                     }
                     script.take_ops(&mut self.ops);
                     paced.ops += self.ops.len() - ops;
@@ -4346,7 +4438,7 @@ impl<M: TextEngine> State<M> {
             // The JS calls Rust queued (callbacks' posts), in order, before
             // the events: a task's posts come before its result.
             if let Some(script) = script {
-                script.run_posted();
+                lent(script, self, || script.run_posted());
             }
             // The core's events (layouts, ends reached, ...) on a Rust
             // component's nodes are the component's; the rest are JS's, in
@@ -4357,34 +4449,15 @@ impl<M: TextEngine> State<M> {
             }
             js += js_start.elapsed();
             op_count += self.ops.len();
-            // A stop drops the rest of the ops, releasing what they hold
-            // for Rust classes.
-            let mut ops = self.ops.drain(..);
-            while let Some(op) = ops.next() {
-                self.nodes_changed_since_gc |= changes_nodes(&op);
-                match self.core.apply(op) {
-                    Ok(()) => {}
-                    Err(err) if err.is_fatal() => {
-                        self.core.discard_ops(ops.by_ref());
-                        let Some(script) = script else { break };
-                        script.stop(match err {
-                            ApplyError::TooManyNodes(max) => {
-                                format!("the app created more than {max} nodes and was stopped")
-                            }
-                            ApplyError::TooDeep(max) => {
-                                format!("the app nested views more than {max} deep and was stopped")
-                            }
-                            other => {
-                                format!("the app sent an invalid op ({other:?}) and was stopped")
-                            }
-                        });
-                        break;
-                    }
-                    Err(err) => log::error!("invalid op: {err:?}"),
-                }
-            }
-            drop(ops);
+            let mut ops = std::mem::take(&mut self.ops);
+            self.apply_ops(&mut ops);
+            self.ops = ops;
             release_spare_ops(&mut self.ops);
+            if let Some(reason) = self.stop_reason.take()
+                && let Some(script) = script
+            {
+                script.stop(reason);
+            }
             if let Some(batch) = self.core.commit() {
                 commits += 1;
                 match &mut merged {
@@ -4406,7 +4479,8 @@ impl<M: TextEngine> State<M> {
             let retheme = match script {
                 Some(script) if !Arc::ptr_eq(self.core.tokens(), &self.js_tokens) => {
                     self.js_tokens = self.core.tokens().clone();
-                    script.set_tokens(self.js_tokens.clone());
+                    let tokens = self.js_tokens.clone();
+                    lent(script, self, || script.set_tokens(tokens));
                     true
                 }
                 _ => false,
@@ -4621,7 +4695,7 @@ fn moved_only(
 }
 
 /// Gives the core and JS the environment `env`.
-fn apply_environment<M: TextEngine>(
+fn apply_environment<M: TextEngine + 'static>(
     script: Option<&Script>,
     state: &mut State<M>,
     env: Environment,
@@ -4640,55 +4714,71 @@ fn apply_environment<M: TextEngine>(
     let window = env.window;
     state.core.set_environment(ui_environment(&env, window));
     if let Some(script) = script {
-        script.set_environment(&env);
+        lent(script, state, || script.set_environment(&env));
     }
+}
+
+/// Calls into JS (`f`) with `state` lent to the call ([`lend`]): JS can
+/// lay out now (`ref.measureNow()`). An op that measurement applied may
+/// have been fatal: the app stops once the call returns.
+fn lent<M: TextEngine + 'static, R>(script: &Script, state: &mut State<M>, f: impl FnOnce() -> R) -> R {
+    let result = script.lend().run(state, f);
+    if let Some(reason) = state.stop_reason.take() {
+        script.stop(reason);
+    }
+    result
 }
 
 /// Notifies every view a key transition reaches, from one platform event:
 /// `id` and its enabled ancestors within its window (the core decides the
 /// path). Rust component listeners and JS listeners each hear it once; a
 /// listener's answer cannot change handling.
-fn dispatch_key<M: TextEngine>(
+fn dispatch_key<M: TextEngine + 'static>(
     script: Option<&Script>,
-    core: &mut nsh_core::Core<M>,
-    path: &mut Vec<NodeId>,
+    state: &mut State<M>,
     id: NodeId,
     event: EventKind,
     payload: &EventPayload,
 ) {
-    core.key_path(id, path);
+    // The path is fixed when the event starts, as a browser's: what the
+    // handlers change does not reroute it.
+    let mut path = std::mem::take(&mut state.key_path);
+    state.core.key_path(id, &mut path);
     for node in path.iter().copied() {
-        core.component_event(node, event, payload);
+        state.core.component_event(node, event, payload);
         // A node with no listener (Rust or JS) hears nothing: no event
         // object is built for it.
-        if core.listens(node, event)
+        if state.core.listens(node, event)
             && let Some(script) = script
         {
-            script.dispatch_event(node, event, payload);
+            lent(script, state, || script.dispatch_event(node, event, payload));
         }
     }
     path.clear();
+    state.key_path = path;
 }
 
 /// Hands out the `onPressOutside` events of a press the core worked out
 /// (`context_menu_presses_outside`, `presses_beyond_root`): to the
 /// overlay's Rust component, else to JS.
-fn press_outside<M: TextEngine>(
+fn press_outside<M: TextEngine + 'static>(
     script: Option<&Script>,
-    core: &mut nsh_core::Core<M>,
+    state: &mut State<M>,
     pressed: Vec<(NodeId, EventPayload)>,
 ) {
     for (overlay, payload) in pressed {
-        if !core.component_event(overlay, EventKind::PressOutside, &payload)
+        if !state.core.component_event(overlay, EventKind::PressOutside, &payload)
             && let Some(script) = script
         {
-            script.dispatch_event(overlay, EventKind::PressOutside, &payload);
+            lent(script, state, || {
+                script.dispatch_event(overlay, EventKind::PressOutside, &payload)
+            });
         }
     }
 }
 
 /// Returns false on shutdown.
-fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message: Message) -> bool {
+fn handle<M: TextEngine + 'static>(script: Option<&Script>, state: &mut State<M>, message: Message) -> bool {
     match message {
         Message::Event(id, event, mut payload) => {
             state.events_handled += 1;
@@ -4754,7 +4844,7 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
                 let dismiss = pressed
                     .iter()
                     .any(|&(overlay, _)| state.core.closes_on_press_outside(overlay));
-                press_outside(script, &mut state.core, pressed);
+                press_outside(script, state, pressed);
                 if dismiss {
                     return true;
                 }
@@ -4763,14 +4853,7 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
             // ancestors within its window, for Rust and JS listeners
             // alike, from this one platform event.
             if matches!(event, EventKind::KeyDown | EventKind::KeyUp) {
-                dispatch_key(
-                    script,
-                    &mut state.core,
-                    &mut state.key_path,
-                    id,
-                    event,
-                    &payload,
-                );
+                dispatch_key(script, state, id, event, &payload);
                 return true;
             }
             // Events on a Rust component's parts are the component's.
@@ -4788,13 +4871,15 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
                 // Moves before a start, end or cancel go first.
                 state.dispatch_touch_move(script);
                 if let Some(script) = script {
-                    script.dispatch_event(id, event, &EventPayload::Touch(touch));
+                    lent(script, state, || {
+                        script.dispatch_event(id, event, &EventPayload::Touch(touch))
+                    });
                 }
                 return true;
             }
             let Some(script) = script else { return true };
             let start = state.trace.then(Instant::now);
-            script.dispatch_event(id, event, &payload);
+            lent(script, state, || script.dispatch_event(id, event, &payload));
             if let Some(start) = start {
                 // The handler, its microtasks and the decode of what it
                 // committed.
@@ -4839,7 +4924,7 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
             // The components' animations end in the core, JS's in JS.
             state.core.animations_finished(&mut finished);
             if let Some(script) = script {
-                script.animations_finished(&finished);
+                lent(script, state, || script.animations_finished(&finished));
             }
         }
         Message::Resize(size) => {
@@ -4875,7 +4960,7 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
         Message::Displays(displays) => {
             state.core.set_displays(displays.clone());
             if let Some(script) = script {
-                script.set_displays(&displays);
+                lent(script, state, || script.set_displays(&displays));
             }
         }
         Message::RootSize(id, size, insets) => {
@@ -4893,15 +4978,15 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
         }
         Message::PressBeyondRoot(page) => {
             let pressed = state.core.presses_beyond_root(page);
-            press_outside(script, &mut state.core, pressed);
+            press_outside(script, state, pressed);
         }
         Message::PressBeyondRootOf(root, page) => {
             let pressed = state.core.presses_beyond_root_of(root, page);
-            press_outside(script, &mut state.core, pressed);
+            press_outside(script, state, pressed);
         }
         Message::PressOnNative(id, page) => {
             let pressed = state.core.presses_on_native(id, page);
-            press_outside(script, &mut state.core, pressed);
+            press_outside(script, state, pressed);
         }
         Message::ScreenHeader(id, height) => state.core.set_screen_header(id, height),
         Message::Frame => {
@@ -4910,7 +4995,7 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
             state.frames_seen = true;
             state.core.run_frame(nsh_core::time::now());
             if let Some(script) = script {
-                script.run_frame();
+                lent(script, state, || script.run_frame());
             }
         }
         Message::States(id, states) => state.core.set_states(id, states),
@@ -4929,10 +5014,10 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
             (_, None) => {}
             (Requester::Js(id), Some(event)) => {
                 if let Some(script) = script {
-                    match event {
+                    lent(script, state, || match event {
                         Ok(event) => script.fetch_event(id, event),
                         Err(refused) => script.fetch_refused(id, &refused.message, &refused.url),
-                    }
+                    });
                 }
             }
             (Requester::Task(id), Some(Ok(event))) => {
@@ -4952,7 +5037,7 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
         Message::Hot(update) => state.hot.push(update),
         Message::Chunk(chunk) => {
             if let Some(script) = script {
-                script.chunk(chunk);
+                lent(script, state, || script.chunk(chunk));
             }
         }
         Message::Perf(monitor) => {
@@ -4976,7 +5061,8 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
         Message::Tokens(tokens) => {
             state.core.set_host_tokens(tokens.map(|t| *t));
             if let Some(script) = script {
-                script.set_theme_tokens(state.core.theme_tokens());
+                let theme = state.core.theme_tokens();
+                lent(script, state, || script.set_theme_tokens(theme));
             }
         }
         Message::HostFont(data) => {
@@ -4988,12 +5074,12 @@ fn handle<M: TextEngine>(script: Option<&Script>, state: &mut State<M>, message:
         Message::HostEvent(name, data) | Message::CallerEvent(name, data) => {
             state.core.host_event(&name, &data);
             if let Some(script) = script {
-                script.host_event(&name, data);
+                lent(script, state, || script.host_event(&name, data));
             }
         }
         Message::HostReply(id, result) => {
             if let Some(script) = script {
-                script.host_reply(id, result);
+                lent(script, state, || script.host_reply(id, result));
             }
         }
         Message::CoreHostReply(id, result) => state.core.answer_host(
