@@ -520,6 +520,13 @@ impl Rv {
                         ViewRequest::DragTo(page) => rv.drag_to(page),
                         ViewRequest::EndDrag => rv.release(),
                         ViewRequest::Place => rv.place(),
+                        // As a press would reach it: only the focused
+                        // view's, and not while an input method composes.
+                        ViewRequest::KeyDefault(event) => {
+                            if rv.focused.get() && !rv.sink.borrow().composing {
+                                rv.key_default(&event);
+                            }
+                        }
                     }
                 }
             });
@@ -1388,8 +1395,7 @@ impl Rv {
     // Keys.
 
     /// A key: the selected node's view, the plugins' `handle_key_down`
-    /// (keymaps), the base keymap, the clipboard keys, then the view's
-    /// caret movement.
+    /// (keymaps), then what the view does with it ([`Self::key_default`]).
     pub(crate) fn key(&self, event: &KeyEvent) {
         if self.sink.borrow().composing {
             return;
@@ -1436,11 +1442,22 @@ impl Rv {
                 return;
             }
         }
+        if editable && self.some_hook(&state, |p, d| p.handle_key_down(&state, event, d)) {
+            self.after_key(event);
+            return;
+        }
+        self.key_default(event);
+    }
+
+    /// What the view does with a key no node view or plugin handled: the
+    /// base keymap, the clipboard keys, deleting, Escape, then the caret
+    /// movement. A plugin that captured a key hands it back here
+    /// ([`ViewRequest::KeyDefault`]).
+    fn key_default(&self, event: &KeyEvent) {
+        let state = self.session.state();
+        let editable = self.editable();
+        let plain = !(event.mod_key || event.ctrl || event.alt || event.meta || event.shift);
         if editable {
-            if self.some_hook(&state, |p, d| p.handle_key_down(&state, event, d)) {
-                self.after_key(event);
-                return;
-            }
             let mut trs = Vec::new();
             if self
                 .base_keymap

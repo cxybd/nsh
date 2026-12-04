@@ -144,9 +144,8 @@ pub type TextMeasurer =
 /// Applies `ops` (what JS queued, in order), lays the result out and
 /// measures node `id`, for `ref.measureNow()`; `ops` back, still to queue,
 /// when the engine cannot lay out now.
-pub type LayoutMeasurer = Box<
-    dyn Fn(Vec<Op>, nsh_core::NodeId) -> Result<Option<nsh_core::Measurement>, Vec<Op>>,
->;
+pub type LayoutMeasurer =
+    Box<dyn Fn(Vec<Op>, nsh_core::NodeId) -> Result<Option<nsh_core::Measurement>, Vec<Op>>>;
 
 /// Lays one line of `text` in `font` out: the font's ascent and descent on
 /// it, in points.

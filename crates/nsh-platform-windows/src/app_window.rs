@@ -2852,6 +2852,7 @@ mod tests {
     #[test]
     fn window_frame_releases_swap_borrow_before_items_placed() {
         use std::rc::Weak;
+
         use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow};
 
         struct ProbeHosted {

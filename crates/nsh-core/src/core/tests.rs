@@ -25717,7 +25717,10 @@ fn lays_out_now_for_a_synchronous_measure() {
             Op::Command {
                 id: ROOT_ID,
                 command: Command::LayoutAnimation(crate::LayoutAnimation {
-                    update: Some(crate::LayoutTransition::new(crate::LayoutCurve::EaseInEaseOut, 200.0)),
+                    update: Some(crate::LayoutTransition::new(
+                        crate::LayoutCurve::EaseInEaseOut,
+                        200.0,
+                    )),
                     ..Default::default()
                 }),
             },
@@ -25733,7 +25736,10 @@ fn lays_out_now_for_a_synchronous_measure() {
     );
     // Later in the turn the view grows again: the turn's commit returns
     // what both layouts changed, as one batch the animation leads.
-    apply(&mut c, vec![style_op(2, &[("height", StyleValue::Number(120.0))])]);
+    apply(
+        &mut c,
+        vec![style_op(2, &[("height", StyleValue::Number(120.0))])],
+    );
     let batch = c.commit().unwrap();
     assert!(matches!(batch.items[0], MountItem::LayoutAnimation(_)));
     let heights: Vec<f32> = batch

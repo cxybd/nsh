@@ -221,7 +221,10 @@ first and the next press moves past it (`inline_node_beside`, prosemirror-view's
 shows it as `selected`, the caret being hidden. An atom drawn without a node view (a built-in image), or whose spec
 turns `selectable` off (a mention, a hard break), is stepped over as one character. An Escape none of them takes collapses
 a selection to its head; with nothing selected, in a terminal, it blurs the editor, so the focus can leave it (Escape
-stays bound for the plugins' own, a suggestion's).
+stays bound for the plugins' own, a suggestion's). What follows the plugins is `key_default`, which
+`EditorSession::default_key` (`ViewRequest::KeyDefault`, the JS `defaultKey(key)`, its name read by the keymap's
+rules) runs again in the focused view, outside a composition: a key a plugin captured (`captureKeys`), handed back
+once JS decided not to handle it, as a page leaves the browser a key it did not `preventDefault`.
 Presses: a node view's `handle_event`, the plugins' click hooks (`handle_click_on` per ancestor, then
 `handle_click`, double and triple likewise), then a caret (Shift extends), a word, the textblock or a node selection (a press inside an inline node view's box
 selects its node without Shift or Mod: `inline_view_at`, after prosemirror-view's `selectClickedLeaf`; an inline

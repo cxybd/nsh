@@ -10,10 +10,9 @@
 //! its parent's children did not move since (`known_position`).
 
 use super::{Core, Key, Kind, NO_KEY, Positional, dirty, disabling_changes};
-use crate::geometry::Corners;
 use crate::{
     element::JsEvent,
-    geometry::{Points, Size},
+    geometry::{Corners, Points, Size},
     mount::MountItem,
     ops::{EventKind, EventPayload, NodeId, ResizeMode},
     platform::{Appearance, ColorScheme, InputModality},

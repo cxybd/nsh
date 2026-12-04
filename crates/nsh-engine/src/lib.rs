@@ -22,13 +22,13 @@ pub mod gpu;
 #[cfg(feature = "shader")]
 mod frames;
 mod host_channel;
+mod lend;
 mod local_storage;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 #[cfg(feature = "net")]
 pub mod net;
 pub mod perf;
-mod lend;
 mod script;
 #[cfg_attr(not(feature = "shader"), path = "shader_off.rs")]
 pub mod shader;
@@ -3149,7 +3149,9 @@ impl<M: TextEngine + 'static> Driver<M> {
         };
         self.state.core.set_perf_stats(Some(stats));
         if let Some(script) = &self.script {
-            lent(script, &mut self.state, || script.set_perf_stats(Some(&stats)));
+            lent(script, &mut self.state, || {
+                script.set_perf_stats(Some(&stats))
+            });
         }
         let batch = self.state.commit(self.script.as_ref());
         self.state.submit_mount(&*self.sink, batch);
@@ -4228,7 +4230,9 @@ impl<M: TextEngine + 'static> State<M> {
         self.net.pump(script, &mut self.core, &mut refused);
         let Some(script) = script else { return };
         for (id, refused) in refused {
-            lent(script, self, || script.fetch_refused(id, &refused.message, &refused.url));
+            lent(script, self, || {
+                script.fetch_refused(id, &refused.message, &refused.url)
+            });
         }
     }
 
@@ -4268,7 +4272,9 @@ impl<M: TextEngine + 'static> State<M> {
             if !self.core.component_event(id, EventKind::Scroll, &payload)
                 && let Some(script) = script
             {
-                lent(script, self, || script.dispatch_event(id, EventKind::Scroll, &payload));
+                lent(script, self, || {
+                    script.dispatch_event(id, EventKind::Scroll, &payload)
+                });
             }
         }
     }
@@ -4721,7 +4727,11 @@ fn apply_environment<M: TextEngine + 'static>(
 /// Calls into JS (`f`) with `state` lent to the call ([`lend`]): JS can
 /// lay out now (`ref.measureNow()`). An op that measurement applied may
 /// have been fatal: the app stops once the call returns.
-fn lent<M: TextEngine + 'static, R>(script: &Script, state: &mut State<M>, f: impl FnOnce() -> R) -> R {
+fn lent<M: TextEngine + 'static, R>(
+    script: &Script,
+    state: &mut State<M>,
+    f: impl FnOnce() -> R,
+) -> R {
     let result = script.lend().run(state, f);
     if let Some(reason) = state.stop_reason.take() {
         script.stop(reason);
@@ -4751,7 +4761,9 @@ fn dispatch_key<M: TextEngine + 'static>(
         if state.core.listens(node, event)
             && let Some(script) = script
         {
-            lent(script, state, || script.dispatch_event(node, event, payload));
+            lent(script, state, || {
+                script.dispatch_event(node, event, payload)
+            });
         }
     }
     path.clear();
@@ -4767,7 +4779,9 @@ fn press_outside<M: TextEngine + 'static>(
     pressed: Vec<(NodeId, EventPayload)>,
 ) {
     for (overlay, payload) in pressed {
-        if !state.core.component_event(overlay, EventKind::PressOutside, &payload)
+        if !state
+            .core
+            .component_event(overlay, EventKind::PressOutside, &payload)
             && let Some(script) = script
         {
             lent(script, state, || {
@@ -4778,7 +4792,11 @@ fn press_outside<M: TextEngine + 'static>(
 }
 
 /// Returns false on shutdown.
-fn handle<M: TextEngine + 'static>(script: Option<&Script>, state: &mut State<M>, message: Message) -> bool {
+fn handle<M: TextEngine + 'static>(
+    script: Option<&Script>,
+    state: &mut State<M>,
+    message: Message,
+) -> bool {
     match message {
         Message::Event(id, event, mut payload) => {
             state.events_handled += 1;
