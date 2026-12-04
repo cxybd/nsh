@@ -3149,7 +3149,7 @@ impl<M: TextEngine + 'static> Driver<M> {
         };
         self.state.core.set_perf_stats(Some(stats));
         if let Some(script) = &self.script {
-            script.set_perf_stats(Some(&stats));
+            lent(script, &mut self.state, || script.set_perf_stats(Some(&stats)));
         }
         let batch = self.state.commit(self.script.as_ref());
         self.state.submit_mount(&*self.sink, batch);
@@ -3498,7 +3498,7 @@ impl<M: TextEngine + 'static> Driver<M> {
             return;
         }
         let start = (self.state.trace || self.state.perf.is_some()).then(Instant::now);
-        script.collect_garbage();
+        lent(script, &mut self.state, || script.collect_garbage());
         if let Some(start) = start {
             let pause = start.elapsed();
             if self.state.trace {
@@ -4825,6 +4825,8 @@ fn handle<M: TextEngine + 'static>(script: Option<&Script>, state: &mut State<M>
             // lists go by their index.
             if event == EventKind::SelectionChange {
                 state.core.locate_selection(id, &mut payload);
+                // Not lent: the core is borrowed while it asks, and a row's
+                // key is computed, not laid out.
                 state.core.name_selection_ends(&mut payload, |list, index| {
                     script.map_or(nsh_core::selection::ListItemKey::NotMine, |s| {
                         s.list_item_key(list, index)
@@ -5005,7 +5007,7 @@ fn handle<M: TextEngine + 'static>(script: Option<&Script>, state: &mut State<M>
         Message::Modality(modality) => {
             state.core.set_input_modality(modality);
             if let Some(script) = script {
-                script.set_input_modality(modality);
+                lent(script, state, || script.set_input_modality(modality));
             }
         }
         Message::FontsChanged => state.core.fonts_changed(),
@@ -5043,7 +5045,7 @@ fn handle<M: TextEngine + 'static>(script: Option<&Script>, state: &mut State<M>
         Message::Perf(monitor) => {
             state.core.set_perf_monitor(monitor.is_some());
             if let Some(script) = script {
-                script.set_fps_enabled(monitor.is_some());
+                lent(script, state, || script.set_fps_enabled(monitor.is_some()));
             }
             // A reading a second after the monitor starts; none without it.
             state.perf_stats_at = monitor
@@ -5052,7 +5054,7 @@ fn handle<M: TextEngine + 'static>(script: Option<&Script>, state: &mut State<M>
             if monitor.is_none() {
                 state.core.set_perf_stats(None);
                 if let Some(script) = script {
-                    script.set_perf_stats(None);
+                    lent(script, state, || script.set_perf_stats(None));
                 }
             }
             state.perf = monitor;
