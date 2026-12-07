@@ -34,7 +34,8 @@ export function createGestures(invoke, values, reactive, dom, live, wake) {
     }
   };
   const point=p=>{const {identifier,target,pageX,pageY,locationX,locationY,timestamp,pointerType,pressure,tiltX,tiltY,eraser,barrel,coalesced}=p;return {identifier,target,pageX,pageY,locationX,locationY,timestamp,pointerType,pressure,tiltX,tiltY,eraser,barrel,coalesced};};
-  const dispatch=touch=>reactive.batch(()=>reactive.untracked(()=>{
+  // Not in a batch, as nsh-js's touch dispatch: a handler's write applies at once.
+  const dispatch=touch=>reactive.untracked(()=>{
     const lifted=touch.phase==="end"||touch.phase==="cancel";
     for(const p of touch.points)if(touch.phase==="start"&&p.changed)paths.set(p.identifier,p.path.filter(id=>handlers.get(node(id))?.size));
     const down=touch.points.filter(p=>!lifted||!p.changed),changed=touch.points.filter(p=>p.changed);if(!changed.length)return;
@@ -53,7 +54,7 @@ export function createGestures(invoke, values, reactive, dom, live, wake) {
         else{run(id,{start:"onResponderStart",move:"onResponderMove",end:"onResponderEnd"}[touch.phase],event);if(touch.phase==="end"&&!down.length){release();run(id,"onResponderRelease",event);}}
       }
     }finally{if(lifted)for(const p of changed)paths.delete(p.identifier);}
-  }));
+  });
   const PanResponder={create(config={}){
     const holder=newGesture(),state={stateID:++nextState,moveX:0,moveY:0,x0:0,y0:0,dx:0,dy:0,vx:0,vy:0,numberActiveTouches:0};
     const set=(e,reset=false)=>Object.assign(state,update(holder,e,reset));

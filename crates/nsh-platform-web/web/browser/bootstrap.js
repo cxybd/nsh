@@ -4035,7 +4035,7 @@
 				coalesced
 			};
 		};
-		const dispatch = (touch) => reactive.batch(() => reactive.untracked(() => {
+		const dispatch = (touch) => reactive.untracked(() => {
 			const lifted = touch.phase === "end" || touch.phase === "cancel";
 			for (const p of touch.points) if (touch.phase === "start" && p.changed) paths.set(p.identifier, p.path.filter((id) => handlers.get(node(id))?.size));
 			const down = touch.points.filter((p) => !lifted || !p.changed), changed = touch.points.filter((p) => p.changed);
@@ -4087,7 +4087,7 @@
 			} finally {
 				if (lifted) for (const p of changed) paths.delete(p.identifier);
 			}
-		}));
+		});
 		return {
 			PanResponder: { create(config = {}) {
 				const holder = newGesture(), state = {
