@@ -742,6 +742,7 @@ fn resolved_styles_read_what_view_and_span_styles_read() {
 #[test]
 fn touch_and_component_handlers_read_their_own_writes_at_once() {
     let run = TestRun {
+        ui_sets: vec![nsh_base::registry()],
         compile: compiler(vec![nsh_base::registry()]),
         ..test_run(None)
     };
