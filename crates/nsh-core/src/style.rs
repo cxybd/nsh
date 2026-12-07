@@ -2713,7 +2713,7 @@ fn defers_current_color(key: StyleKey) -> bool {
 
 /// The color properties `currentColor` fills, by bit of
 /// `Pending::current_colors` ([`current_bits`]).
-const CURRENT_KEYS: [StyleKey; 10] = [
+const CURRENT_KEYS: [StyleKey; 11] = [
     StyleKey::BorderTopColor,
     StyleKey::BorderRightColor,
     StyleKey::BorderBottomColor,
@@ -2724,6 +2724,8 @@ const CURRENT_KEYS: [StyleKey; 10] = [
     StyleKey::BackgroundColor,
     StyleKey::TextDecorationColor,
     StyleKey::CaretColor,
+    // A monochrome icon in the color of the text around it.
+    StyleKey::TintColor,
 ];
 
 /// The bits of [`CURRENT_KEYS`] color property `key` sets (`borderColor`:
@@ -3940,6 +3942,7 @@ impl Style {
             StyleKey::BorderEndColor => self.logical.border_color[1] = Some(color),
             StyleKey::TextDecorationColor => self.text.decoration_color = Some(color),
             StyleKey::CaretColor => self.text.caret_color = Some(color),
+            StyleKey::TintColor => self.view.tint_color = Some(color),
             _ => debug_assert!(false, "set_color({key:?})"),
         }
     }
@@ -5323,6 +5326,7 @@ mod tests {
             ("textDecorationColor", "currentColor"),
             ("boxShadow", "0 2px 4px currentColor"),
             ("textShadow", "0 1px 2px currentColor"),
+            ("tintColor", "currentColor"),
         ] {
             patch.set(&mut s, key, StyleValue::Str(value)).unwrap();
         }
@@ -5337,6 +5341,7 @@ mod tests {
         assert_eq!(s.text.decoration_color, Some(text));
         assert_eq!(s.view.effects.as_ref().unwrap().box_shadows[0].color, text);
         assert_eq!(s.text.shadow_color, Some(text));
+        assert_eq!(s.view.tint_color, Some(text));
         // And `currentColor` wins over an earlier value.
         let mut s = Style::default();
         s.set("backgroundColor", StyleValue::Str("red")).unwrap();
@@ -5350,7 +5355,7 @@ mod tests {
         assert_eq!(s.text.color, None);
         // Where nothing fills it in, it is no color: rejected, never black.
         assert_eq!(
-            s.set("tintColor", StyleValue::Str("currentColor")),
+            s.set("glassTintColor", StyleValue::Str("currentColor")),
             Err(StyleError::InvalidValue)
         );
         assert_eq!(crate::css::box_shadows("0 2px 4px currentColor"), None);

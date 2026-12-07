@@ -223,11 +223,11 @@
   color changes). So does a style's `boxShadow` / `textShadow` layer that names no color (`StyleDecl::CurrentColor(BoxShadow)`, the layers in `Pending`, filled in by `Style::apply_current_color` once the node's text color is known),
   and a `filter`'s `drop-shadow()` without a color (CSS's default). `currentColor` written out takes the text color too,
   in a style or an arbitrary class value (`bg-[currentColor]` is `bg-current`): a color property set to it last
-  (`Pending::current_colors`; `color: currentColor` is the inherited color), or a value that writes it inside (a
+  (`Pending::current_colors`, `tintColor` among them; `color: currentColor` is the inherited color), or a value that writes it inside (a
   gradient's stop, a shadow's color, a `color-mix()`), checked when set with a stand-in color and parsed again with the
   node's (`Pending::current_values`, `css::with_current_color`); a class with one depends on `deps::CURRENT_COLOR`, and
   `ClassList::apply_with` fills them after the inline style and after the `!` rules. Where nothing fills it in
-  (`tintColor`, a `color` mixing it, Tailwind's arbitrary shadows) it is rejected, never drawn black.
+  (`glassTintColor`, a `color` mixing it, Tailwind's arbitrary shadows) it is rejected, never drawn black.
 - **Right to left**, classes and style keys are physical as in a browser: `pl-*`, `ml-*`, `left-*`, `border-l*`,
   `rounded-l*` / `-tl` ..., `text-left` / `text-right` and `paddingLeft`, `left`, `borderTopLeftRadius`,
   `textAlign: "left"` ... keep their side. The logical ones take the side the direction gives them: the classes `ps-*`,

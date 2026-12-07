@@ -131,7 +131,7 @@ In TSX, color properties accept CSS color strings:
 | `hsl()` / `hsla()` | `"hsl(210 100% 50%)"` |
 | `oklch()` / `oklab()` | `"oklch(62.3% 0.214 259.8)"` |
 | Named | `"white"`, `"black"`, `"transparent"`, `"rebeccapurple"`, ... |
-| `currentColor` | `"currentColor"`: the text color, also inside a gradient, a shadow, a `drop-shadow()` or a `color-mix()` (`"color-mix(in srgb, currentColor 50%, transparent)"`); classes write it `bg-current`, `border-current/50`, `bg-[color-mix(in_srgb,currentColor_50%,transparent)]` |
+| `currentColor` | `"currentColor"`: the text color (for a color property, or an image's `tintColor`), also inside a gradient, a shadow, a `drop-shadow()` or a `color-mix()` (`"color-mix(in srgb, currentColor 50%, transparent)"`); classes write it `bg-current`, `border-current/50`, `tint-current`, `bg-[color-mix(in_srgb,currentColor_50%,transparent)]` |
 
 For dark mode in TSX, read [`colorScheme()`](../modules/nsh.md#device) from `nsh`, an accessor that follows the system appearance, or use Tailwind's `dark:` variant:
 

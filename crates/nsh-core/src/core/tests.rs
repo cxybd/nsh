@@ -9364,6 +9364,47 @@ fn current_color_written_out_follows_the_text_color() {
 }
 
 #[test]
+fn tint_current_color_follows_the_inherited_text_color() {
+    // A monochrome icon (`tintColor: "currentColor"`, `tint-current`) in
+    // the color of the text around it, again when that color changes.
+    let mut c = core();
+    view_with_classes(&mut c, 2, "text-[#ff0000]");
+    apply(
+        &mut c,
+        vec![
+            Op::Create {
+                id: 3,
+                tag: Tag::Image,
+            },
+            style_op(3, &[("tintColor", StyleValue::Str("currentColor"))]),
+            Op::Insert {
+                parent: 2,
+                child: 3,
+                before: None,
+            },
+            Op::Create {
+                id: 4,
+                tag: Tag::Image,
+            },
+            class_op(4, "tint-current"),
+            Op::Insert {
+                parent: 2,
+                child: 4,
+                before: None,
+            },
+        ],
+    );
+    let tints = |batch: &MountBatch| [3, 4].map(|id| view_style_of(batch, id).unwrap().tint_color);
+    let batch = c.commit().unwrap();
+    let red = Some(Color(0xff00_00ff));
+    assert_eq!(tints(&batch), [red, red]);
+    c.apply(class_op(2, "text-[#00ff00]")).unwrap();
+    let batch = c.commit().unwrap();
+    let green = Some(Color(0x00ff_00ff));
+    assert_eq!(tints(&batch), [green, green]);
+}
+
+#[test]
 fn space_margins_are_on_the_end_side_right_to_left() {
     // Tailwind's `margin-inline-end`: the left side right to left, also
     // when the direction changes after the children are styled.

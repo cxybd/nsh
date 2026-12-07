@@ -740,6 +740,17 @@ fn resolved_styles_read_what_view_and_span_styles_read() {
 }
 
 #[test]
+fn tint_current_color_follows_the_inherited_text_color() {
+    let file = todo()
+        .parent()
+        .unwrap()
+        .join("queries/TintCurrent.test.tsx");
+    let results = run_file(&test_run(None), &file, &mut |_| {}).unwrap();
+    assert_eq!(results.len(), 1);
+    assert!(results[0].failure.is_none(), "{:?}", results[0]);
+}
+
+#[test]
 fn touch_and_component_handlers_read_their_own_writes_at_once() {
     let run = TestRun {
         ui_sets: vec![nsh_base::registry()],

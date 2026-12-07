@@ -656,6 +656,11 @@ fn shadows_and_rings() {
     let s = styled("text-red-500 bg-current/50 decoration-current");
     assert_eq!(s.view.background_color, red.with_alpha(0.5));
     assert_eq!(s.text.decoration_color, Some(red));
+    // A monochrome icon in the text's color.
+    let s = styled("text-red-500 tint-current");
+    assert_eq!(s.view.tint_color, Some(red));
+    let s = styled("text-red-500 tint-current/50");
+    assert_eq!(s.view.tint_color, Some(red.with_alpha(0.5)));
     let s = styled("text-red-500 drop-shadow-md drop-shadow-current");
     match s.view.effects.as_ref().unwrap().filters[0] {
         Filter::DropShadow { color, .. } => assert_eq!(color, red),

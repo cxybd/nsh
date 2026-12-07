@@ -2828,7 +2828,15 @@ static PREFIXES: &[(&str, Handler)] = &[
         };
         one(sets(K::ObjectPosition, p))
     }),
-    ("tint", |t, v, _| one(setc(K::TintColor, color(t, v)?))),
+    ("tint", |t, v, _| {
+        if let Some(a) = current(v) {
+            return one(Decl::SetCurrentColor(K::TintColor, a));
+        }
+        if let Some(mix) = mixes_current(v) {
+            return one(arb(K::TintColor, &mix)?);
+        }
+        one(setc(K::TintColor, color(t, v)?))
+    }),
     ("accent", |t, v, _| one(setc(K::AccentColor, color(t, v)?))),
 ];
 
