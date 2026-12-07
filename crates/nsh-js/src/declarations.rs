@@ -228,7 +228,7 @@ export interface ResolvedStyle {
   zIndex: number;
   /** Its own steps, as CSS's `transform`: its `translate`, `rotate` and `scale`, then its `transform`, fractions of its size in points, angles in degrees; the perspective its parent gives it is not one of them. Absent when none moves it. */
   transform?: TransformStep[];
-  /** For a `<Text>`, its characters' style: a block's own, a span's first character's (absent for an empty span). For another view, the style the text inside it inherits (as a browser's `getComputedStyle` gives a `div`'s `color` and `font-size`). */
+  /** For a `<Text>`, its characters' style: a block's own, a span's first character's (absent for an empty span). For another view, the style the text inside it inherits, at the user's text size as that text has it (as a browser's `getComputedStyle` gives a `div`'s `color` and `font-size`). */
   text?: ResolvedTextStyle;
 }
 

@@ -4,8 +4,11 @@ test("ref.resolvedStyle() reads what app.viewStyle and app.spanStyle read, in th
   const app = await open("./ResolvedStyles.tsx");
   await app.press("Read");
   const read = JSON.parse(app.texts().find((t) => t.startsWith("{"))!);
-  // The class the press changed counts already.
+  // What the press changed counts already, on every target (a handler's
+  // writes apply at once, the web's too): the class, and the height
+  // `measureNow()` lays out.
   expect(Math.round(read.card.opacity * 100)).toBe(40);
+  expect(read.grown).toBe(30);
   const card = app.viewStyle("id:card")!;
   expect(read.card).toEqual({
     backgroundColor: card.backgroundColor,
@@ -33,6 +36,12 @@ test("ref.resolvedStyle() reads what app.viewStyle and app.spanStyle read, in th
   });
   expect(read.plain.text.fontSize).toBe(14);
   expect(read.plain.text.color).not.toBe(read.card.text.color);
+  // A fixed view is shown in its root view: its effective opacity is that
+  // of the views around it there, as app.viewStyle reports it.
+  const fixed = app.viewStyle("id:fixed")!;
+  expect(read.fixed.position).toBe("fixed");
+  expect(read.fixed.opacity).toBe(fixed.opacity);
+  expect(read.fixed.effectiveOpacity).toBe(fixed.effectiveOpacity);
   // The view's own transform, as CSS's: not the parent's perspective drawn
   // with it.
   expect(read.tilted.transform).toEqual([{ rotateY: 30 }]);

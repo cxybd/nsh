@@ -3,7 +3,7 @@
 //! runs), the values `nsh/test`'s `app.viewStyle` and `app.spanStyle` read
 //! from the screen, read from the core instead.
 
-use super::{Core, Key, Kind, LeafContext, NO_KEY};
+use super::{Core, Key, Kind, LeafContext, NO_KEY, scaled};
 use crate::{
     JsonValue, Measurement, ops::NodeId, style::Color, text::ResolvedTextStyle,
     transform::TransformKind,
@@ -43,16 +43,24 @@ impl<M: crate::text::TextEngine> Core<M> {
         }
         let node = &self.nodes[key as usize];
         let view = self.mounted_view_style(key);
-        // Its own opacity times every view's around it, up to the root
-        // view it is shown in (`app.viewStyle`'s `effectiveOpacity`).
+        // Its own opacity times every view's around it in the native tree,
+        // as `app.viewStyle`'s `effectiveOpacity` (the screen's mounted
+        // parents): an overlay (a `position: fixed` view included) is in
+        // the root view hosting it (`OverlayState::host`), not its parent.
         let mut effective = view.opacity;
         let mut k = key;
-        while !self.nodes[k as usize].is_overlay() {
-            k = self.nodes[k as usize].parent;
-            if k == NO_KEY {
-                break;
-            }
-            effective *= self.nodes[k as usize].view_style.opacity;
+        loop {
+            let n = &self.nodes[k as usize];
+            let next = if n.is_overlay() {
+                self.overlay(k)
+                    .and_then(|o| o.host)
+                    .and_then(|id| self.key(id).ok())
+            } else {
+                Some(n.parent).filter(|&p| p != NO_KEY)
+            };
+            let Some(p) = next else { break };
+            effective *= self.nodes[p as usize].view_style.opacity;
+            k = p;
         }
         let mut out = serde_json::json!({
             // Widened to f64 as `nsh/test` does (`f64::from`), so the
@@ -133,7 +141,15 @@ impl<M: crate::text::TextEngine> Core<M> {
         match node.kind {
             Kind::Text => {}
             Kind::RawText => return None,
-            _ => return Some(self.inherited_text_style(key).inherit(&node.text_style)),
+            // At the user's text size, as the text inside has it
+            // (`rebuild_text`'s multiplier).
+            _ => {
+                let style = self.inherited_text_style(key).inherit(&node.text_style);
+                return Some(scaled(
+                    style,
+                    node.paragraph.font_multiplier(self.font_scale),
+                ));
+            }
         }
         // The block a span is shown in: the text around it.
         let mut block = key;
