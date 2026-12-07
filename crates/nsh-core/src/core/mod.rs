@@ -8966,6 +8966,11 @@ impl<M: TextEngine> Core<M> {
                     node.created = false;
                     self.mount.push(MountItem::Delete { id: node.id });
                 }
+                // Its attachments now belong to the block around it, which
+                // takes them as new; kept here they would mark a block that
+                // is never built again.
+                node.attached.clear();
+                self.attachment_blocks.retain(|&k| k != key);
             } else {
                 // A fixed text keeps its style: the layout node takes it with
                 // the position it is fixed at ([`Self::sync_layout_style`]).
