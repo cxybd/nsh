@@ -740,6 +740,22 @@ fn resolved_styles_read_what_view_and_span_styles_read() {
 }
 
 #[test]
+fn touch_and_component_handlers_read_their_own_writes_at_once() {
+    let run = TestRun {
+        compile: compiler(vec![nsh_base::registry()]),
+        ..test_run(None)
+    };
+    let file = todo()
+        .parent()
+        .unwrap()
+        .join("queries/HandlerWrites.test.tsx");
+    let results = run_file(&run, &file, &mut |_| {}).unwrap();
+    let failed: Vec<_> = results.iter().filter(|r| r.failure.is_some()).collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+    assert_eq!(results.len(), 2);
+}
+
+#[test]
 fn layout_and_accessibility_read_what_is_on_screen() {
     let file = todo().parent().unwrap().join("queries/Layout.test.tsx");
     let results = run_file(&test_run(None), &file, &mut |_| {}).unwrap();
