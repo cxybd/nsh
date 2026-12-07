@@ -214,6 +214,8 @@ export type OS = "ios" | "android" | "macos" | "windows" | "linux" | "web";
 export interface ResolvedStyle {
   /** Its `backgroundColor`, absent when transparent. */
   backgroundColor?: string;
+  /** An image's `tintColor` (`currentColor` as the text color it stands for), absent when unset. */
+  tintColor?: string;
   /** Its own `opacity`. */
   opacity: number;
   /** The opacity it shows with: its own times every view's around it. */

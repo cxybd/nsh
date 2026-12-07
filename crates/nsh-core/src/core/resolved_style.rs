@@ -75,6 +75,10 @@ impl<M: crate::text::TextEngine> Core<M> {
         if view.background_color.0 & 0xff != 0 {
             out["backgroundColor"] = css(view.background_color).into();
         }
+        // An image's `tintColor`, `currentColor` filled in.
+        if let Some(tint) = view.tint_color {
+            out["tintColor"] = css(tint).into();
+        }
         // Spans and raw text have no box of their own.
         if let Some(layout) = node.layout {
             use taffy::{Display, Position};
