@@ -720,7 +720,7 @@ of its own.
 | `focus()` / `blur()` | `focus()` / `blur()` | `ViewRef` | Focuses an `<Input>` (shows the keyboard), or gives a view that takes presses the keyboard focus / unfocuses. |
 | `measure()` | `measure()` | `ViewRef` | [Where the view is](../docs/touch-and-gestures.md#where-a-view-is-measure). |
 | `measureNow()` | | `ViewRef` | What `measure()` resolves to, at once: the turn's changes so far are laid out first ([Where a view is](../docs/touch-and-gestures.md#where-a-view-is-measure)). TSX only. |
-| `resolvedStyle()` | | `ViewRef` | [The view's style as NSH resolved it](../docs/styling.md#reading-a-views-resolved-style), at once, a `<Text>`'s characters' included. TSX only. |
+| `resolvedStyle()` | | `ViewRef` | [The view's style as NSH resolved it](../docs/styling.md#reading-a-views-resolved-style), at once, with the style its text has or inherits. TSX only. |
 | `reveal({ vertical?, horizontal?, animated? })` | `reveal(options)` | `ViewRef` | [Scrolls the scroll views around the view](../docs/scrolling.md#revealing-a-view) so it shows. |
 | `setSelection(start, end?)` | `set_selection(start, end)` | `InputRef` | Selects `start..end` in UTF-16 units; a caret without `end`. |
 | `insertText(text)` | `insert_text(text)` | `InputRef` | Inserts `text` in place of the selection as the user's edit, one step of the undo history (iOS, macOS, Linux, the web, headless tests). |

@@ -7,6 +7,7 @@ let card!: ViewRef;
 let paragraph!: ViewRef;
 let guide!: ViewRef;
 let plain!: ViewRef;
+let tilted!: ViewRef;
 
 mount(() => <Window id="main">{() => (
   <View testID="panel" style={{ opacity: 0.5 }}>
@@ -35,7 +36,12 @@ mount(() => <Window id="main">{() => (
         guide
       </Text>
     </Text>
-    <View ref={plain} testID="plain"><Text>Plain</Text></View>
+    <View ref={plain} testID="plain" class="text-red-500 text-sm">
+      <Text>Plain</Text>
+    </View>
+    <View style={{ perspective: 800 }}>
+      <View ref={tilted} style={{ width: 40, height: 40, transform: [{ rotateY: 30 }] }} />
+    </View>
     <View
       onPress={() => {
         // Read in the press's turn, after the class changed.
@@ -45,6 +51,7 @@ mount(() => <Window id="main">{() => (
           paragraph: paragraph.resolvedStyle(),
           guide: guide.resolvedStyle(),
           plain: plain.resolvedStyle(),
+          tilted: tilted.resolvedStyle(),
         }));
       }}
     >

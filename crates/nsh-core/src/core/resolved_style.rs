@@ -31,8 +31,9 @@ impl<M: crate::text::TextEngine> Core<M> {
     }
 
     /// View `id`'s style as it was mounted (`ref.resolvedStyle()`): the
-    /// view's own fields, and for a `<Text>` (a block or a span) `text`,
-    /// the style of its characters. Values are those the app set, an
+    /// view's own fields, and `text`: for a `<Text>` (a block or a span)
+    /// the style of its characters, for another view the style the text
+    /// inside it inherits. Values are those the app set, an
     /// animation's end value while it runs. `None` when the view is not in
     /// the tree.
     pub fn resolved_style(&self, id: NodeId) -> Option<JsonValue> {
@@ -54,8 +55,11 @@ impl<M: crate::text::TextEngine> Core<M> {
             effective *= self.nodes[k as usize].view_style.opacity;
         }
         let mut out = serde_json::json!({
-            "opacity": view.opacity,
-            "effectiveOpacity": effective,
+            // Widened to f64 as `nsh/test` does (`f64::from`), so the
+            // numbers are the same: serde writes an f32 by its shortest
+            // f32 form (0.4), JS reads it as the nearest f64.
+            "opacity": f64::from(view.opacity),
+            "effectiveOpacity": f64::from(effective),
             "overflow": if view.overflow_hidden { "hidden" } else { "visible" },
             "visibility": if view.hidden { "hidden" } else { "visible" },
             "zIndex": node.z_index,
@@ -92,15 +96,20 @@ impl<M: crate::text::TextEngine> Core<M> {
             }
             .into();
         }
-        if !view.transform.is_identity() {
-            // Steps as the `transform` style takes them, angles in degrees;
-            // a fraction of the size is already points here.
-            let steps: Vec<JsonValue> = view
-                .transform
+        // The view's own steps, as CSS's `transform`: without the
+        // perspective its parent composes in (`Core::mounted_view_style`),
+        // a fraction of its size in points (`Node::mounted_view_style`).
+        let transform = node.mounted_view_style().transform;
+        if !transform.is_identity() {
+            // Steps as the `transform` style takes them, angles in degrees.
+            let steps: Vec<JsonValue> = transform
                 .ops()
                 .iter()
                 .map(|op| {
-                    let step = (transform_key(op.kind).to_owned(), JsonValue::from(op.value));
+                    let step = (
+                        transform_key(op.kind).to_owned(),
+                        JsonValue::from(f64::from(op.value)),
+                    );
                     JsonValue::Object(std::iter::once(step).collect())
                 })
                 .collect();
@@ -114,11 +123,17 @@ impl<M: crate::text::TextEngine> Core<M> {
 
     /// The style a `<Text>`'s characters were mounted with, as
     /// `app.spanStyle` reads it: a block's own (its paragraph's), a span's
-    /// first character's (fitted font sizes included). `None` for other
-    /// views and for a span with no characters.
+    /// first character's (fitted font sizes included). For another view,
+    /// the style the text inside it inherits ([`Core::inherited_text_style`]
+    /// and its own text style, as a text block's own starts from), as a
+    /// browser's `getComputedStyle` gives a `div`'s `color`. `None` for raw
+    /// text and for a span with no characters.
     fn resolved_text(&self, key: Key) -> Option<ResolvedTextStyle> {
-        if self.nodes[key as usize].kind != Kind::Text {
-            return None;
+        let node = &self.nodes[key as usize];
+        match node.kind {
+            Kind::Text => {}
+            Kind::RawText => return None,
+            _ => return Some(self.inherited_text_style(key).inherit(&node.text_style)),
         }
         // The block a span is shown in: the text around it.
         let mut block = key;
@@ -168,13 +183,14 @@ fn transform_key(kind: TransformKind) -> &'static str {
     }
 }
 
-/// A text style as `app.spanStyle` returns it.
+/// A text style as `app.spanStyle` returns it, numbers widened to f64 as
+/// it widens them.
 fn text_json(style: &ResolvedTextStyle) -> JsonValue {
     let mut out = serde_json::json!({
         "color": css(style.color),
-        "fontSize": style.font_size.0,
+        "fontSize": f64::from(style.font_size.0),
         "fontWeight": style.font_weight,
-        "letterSpacing": style.letter_spacing.0,
+        "letterSpacing": f64::from(style.letter_spacing.0),
         "italic": style.italic,
         "underline": style.decoration.underline,
         "lineThrough": style.decoration.line_through,
@@ -184,7 +200,7 @@ fn text_json(style: &ResolvedTextStyle) -> JsonValue {
     }
     // Absent for the font's natural line height.
     if style.line_height.0 > 0.0 {
-        out["lineHeight"] = style.line_height.0.into();
+        out["lineHeight"] = f64::from(style.line_height.0).into();
     }
     if let Some(family) = style.font_family {
         out["fontFamily"] = family.name().to_string().into();

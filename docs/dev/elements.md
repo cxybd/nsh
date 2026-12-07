@@ -391,10 +391,13 @@ misses the deadline is not waited for again until it catches up (`docs/dev/macos
   through the running app's engine (`LocalEngine::read_now`, op 316).
 - **`resolvedStyle()`** reads the view's style as the core mounted it, through the same lent state and layout as
   `measureNow()` (`ReadNow::Style`, `Core::resolved_style`; op 317 on the web): the view's `MountItem::ViewStyle`
-  (background, opacity, overflow, visibility, transform), its `zIndex`, its layout style's `display` and `position`,
-  and for a `Text` its characters' style from the text it was mounted with (a block's paragraph strut, a span's first
-  character's run; `TextContext::spans` records where each span is). These are the values `nsh-testing`'s
-  `Screen::view_style` and `Screen::span_style` read from the mount batches; no style is computed for it.
+  (background, opacity, overflow, visibility), its own transform (`Node::mounted_view_style`, without the parent's
+  perspective `Core::mounted_view_style` composes in, as CSS's `transform`), its `zIndex`, its layout style's
+  `display` and `position`, and `text`: for a `Text` its characters' style from the text it was mounted with (a
+  block's paragraph strut, a span's first character's run; `TextContext::spans` records where each span is), for
+  another view what the text inside inherits (`inherited_text_style` and its own text style, where a block's own
+  starts). The view and span values are those `nsh-testing`'s `Screen::view_style` and `Screen::span_style` read
+  from the mount batches, numbers widened from f32 to f64 as they widen them; no style is computed for it.
 - **Touch** (React Native semantics): the `pointerEvents` style key (`none` inherited as CSS's, `box-none` / `box-only`
   React Native's, for the view alone), `hitSlop`, `delayLongPress`, `android={{ ripple }}`
   (`{ color, borderless, radius, foreground }`, Android only); press-in waits ~130ms inside scroll views; only the innermost

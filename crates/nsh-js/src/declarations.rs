@@ -226,9 +226,9 @@ export interface ResolvedStyle {
   overflow: "visible" | "hidden";
   visibility: "visible" | "hidden";
   zIndex: number;
-  /** The steps it is drawn with: its `translate`, `rotate` and `scale`, then its `transform`, after the perspective its parent gives it; fractions of its size in points, angles in degrees. Absent when none moves it. */
+  /** Its own steps, as CSS's `transform`: its `translate`, `rotate` and `scale`, then its `transform`, fractions of its size in points, angles in degrees; the perspective its parent gives it is not one of them. Absent when none moves it. */
   transform?: TransformStep[];
-  /** A `<Text>`'s characters: a block's own style, a span's first character's. Absent for other views and for an empty span. */
+  /** For a `<Text>`, its characters' style: a block's own, a span's first character's (absent for an empty span). For another view, the style the text inside it inherits (as a browser's `getComputedStyle` gives a `div`'s `color` and `font-size`). */
   text?: ResolvedTextStyle;
 }
 

@@ -535,7 +535,7 @@ view()
 
 ## 读取视图解析后的样式
 
-在 TSX 中，`ref.resolvedStyle()` 返回 NSH 由视图的内联样式、类名、状态和继承所得解析出的样式，即平台绘制它所用的值：`backgroundColor`（透明时省略）、`opacity`、`effectiveOpacity`（乘以外围每个视图的不透明度）、`display`、`position`、`overflow`、`visibility`、`zIndex` 和 `transform`（绘制它所用的变换步骤，没有任何变换时省略）。对 `<Text>` 还会给出 `text`，即其字符的样式：`color`、`backgroundColor`、`fontSize`、`fontWeight`、`lineHeight`（采用字体自然行高时省略）、`letterSpacing`、`fontFamily`（系统字体时省略）、`italic`、`underline` 和 `lineThrough`；文本块给出它自身的样式，span（`Text` 里的 `Text`）给出其第一个字符的样式。span 没有自己的盒子，因此没有 `display` 和 `position`。颜色为 `#rrggbbaa`，长度单位为点，与 `nsh/test` 的 `app.viewStyle` 和 `app.spanStyle` 的报告方式一致。
+在 TSX 中，`ref.resolvedStyle()` 返回 NSH 由视图的内联样式、类名、状态和继承所得解析出的样式，即平台绘制它所用的值：`backgroundColor`（透明时省略）、`opacity`、`effectiveOpacity`（乘以外围每个视图的不透明度）、`display`、`position`、`overflow`、`visibility`、`zIndex` 和 `transform`（视图自身的变换步骤，与 CSS 的 `transform` 一致，不含父视图给它的透视；没有任何变换时省略）。`text` 是文字样式，含 `color`、`backgroundColor`、`fontSize`、`fontWeight`、`lineHeight`（采用字体自然行高时省略）、`letterSpacing`、`fontFamily`（系统字体时省略）、`italic`、`underline` 和 `lineThrough`。对 `<Text>` 是其字符的样式：文本块给出它自身的样式，span（`Text` 里的 `Text`）给出其第一个字符的样式。对其他视图，是该视图内文字继承到的样式（它的 `color`、`fontSize` 等，以及它自己继承到的），与浏览器对 `div` 调用 `getComputedStyle` 的结果相对应。span 没有自己的盒子，因此没有 `display` 和 `position`。颜色为 `#rrggbbaa`，长度单位为点，与 `nsh/test` 的 `app.viewStyle` 和 `app.spanStyle` 的报告方式一致。
 
 它立即返回：与 `measureNow()` 一样，先对本任务中此前的改动完成布局，因此前一行设置的类名已经生效。返回的是应用设置的值：动画运行期间是动画的终值。视图不在屏幕上时，或在应用处理的事件、定时器、回调之外调用时，返回 `null`。
 

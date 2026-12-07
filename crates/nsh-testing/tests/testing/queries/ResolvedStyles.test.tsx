@@ -17,16 +17,25 @@ test("ref.resolvedStyle() reads what app.viewStyle and app.spanStyle read, in th
     visibility: "visible",
     zIndex: 10,
     transform: [{ translateX: 8 }],
+    // A view's text: what the text inside it inherits.
+    text: app.spanStyle("text:Card"),
   });
+  const plain = app.viewStyle("id:plain")!;
   expect(read.plain).toEqual({
-    opacity: 1,
-    effectiveOpacity: 0.5,
+    opacity: plain.opacity,
+    effectiveOpacity: plain.effectiveOpacity,
     display: "flex",
     position: "relative",
     overflow: "visible",
     visibility: "visible",
     zIndex: 0,
+    text: app.spanStyle("text:Plain"),
   });
+  expect(read.plain.text.fontSize).toBe(14);
+  expect(read.plain.text.color).not.toBe(read.card.text.color);
+  // The view's own transform, as CSS's: not the parent's perspective drawn
+  // with it.
+  expect(read.tilted.transform).toEqual([{ rotateY: 30 }]);
   // A span: its characters' style, no box of its own.
   expect(read.guide.text).toEqual(app.spanStyle("id:guide"));
   expect(read.guide.display).toBeUndefined();
