@@ -221,7 +221,9 @@ export function createDom(invoke, values, reactive, live, wake) {
       if (name === "onTouch" && touches) return touches.dispatch(payload);
       const target = values.nodes.get(id)?.deref();
       const handler = target && handlers.get(target)?.get(name);
-      if (handler) reactive.batch(() => reactive.runWithOwner(owners.get(target), () => reactive.untracked(() => reactive.protect(() => handler(payload)))));
+      // Not in a batch, as nsh-js calls a handler: a write applies at once,
+      // so `measureNow()` and `resolvedStyle()` after it see it.
+      if (handler) reactive.runWithOwner(owners.get(target), () => reactive.untracked(() => reactive.protect(() => handler(payload))));
     },
     dispose() { const stop = dispose; dispose = null; stop?.(); },
   };

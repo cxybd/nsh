@@ -3751,7 +3751,7 @@
 				if (name === "onTouch" && touches) return touches.dispatch(payload);
 				const target = values.nodes.get(id)?.deref();
 				const handler = target && handlers.get(target)?.get(name);
-				if (handler) reactive.batch(() => reactive.runWithOwner(owners.get(target), () => reactive.untracked(() => reactive.protect(() => handler(payload)))));
+				if (handler) reactive.runWithOwner(owners.get(target), () => reactive.untracked(() => reactive.protect(() => handler(payload))));
 			},
 			dispose() {
 				const stop = dispose;
