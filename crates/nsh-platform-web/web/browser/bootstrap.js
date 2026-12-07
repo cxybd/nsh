@@ -3872,10 +3872,10 @@
 			component(id, name, value) {
 				const current = state(id);
 				if (!current) return;
-				reactive.batch(() => reactive.runWithOwner(current.owner, () => reactive.untracked(() => reactive.protect(() => {
+				reactive.runWithOwner(current.owner, () => reactive.untracked(() => reactive.protect(() => {
 					const fn = current.props[handler(name)];
 					if (typeof fn === "function") return fn(value);
-				}))));
+				})));
 			},
 			children(id, wanted) {
 				state(id)?.lazy.set(wanted);
