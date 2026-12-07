@@ -70,11 +70,14 @@ export function createComponents(invoke, values, reactive, dom) {
     component(id, name, value) {
       const current = state(id);
       if (!current) return;
-      // Not in a batch, as nsh-js calls the handler (`on_native_event`).
-      reactive.runWithOwner(current.owner, () => reactive.untracked(() => reactive.protect(() => {
-        const fn = current.props[handler(name)];
-        if (typeof fn === "function") return fn(value);
-      })));
+      // In no reactive round, as nsh-js calls the handler
+      // (`on_native_event`): a write applies at once (`dom.js` `event`).
+      const fn = current.props[handler(name)];
+      if (typeof fn !== "function") return;
+      reactive.untracked(() => {
+        try { fn(value); }
+        catch (error) { reactive.runWithOwner(current.owner, () => reactive.protect(() => { throw error; })); }
+      });
     },
     children(id, wanted) { state(id)?.lazy.set(wanted); },
     // `func`: a function the component holds itself, called once per key

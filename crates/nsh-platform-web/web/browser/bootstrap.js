@@ -3751,7 +3751,15 @@
 				if (name === "onTouch" && touches) return touches.dispatch(payload);
 				const target = values.nodes.get(id)?.deref();
 				const handler = target && handlers.get(target)?.get(name);
-				if (handler) reactive.runWithOwner(owners.get(target), () => reactive.untracked(() => reactive.protect(() => handler(payload))));
+				if (handler) reactive.untracked(() => {
+					try {
+						handler(payload);
+					} catch (error) {
+						reactive.runWithOwner(owners.get(target), () => reactive.protect(() => {
+							throw error;
+						}));
+					}
+				});
 			},
 			dispose() {
 				const stop = dispose;
@@ -3872,10 +3880,17 @@
 			component(id, name, value) {
 				const current = state(id);
 				if (!current) return;
-				reactive.runWithOwner(current.owner, () => reactive.untracked(() => reactive.protect(() => {
-					const fn = current.props[handler(name)];
-					if (typeof fn === "function") return fn(value);
-				})));
+				const fn = current.props[handler(name)];
+				if (typeof fn !== "function") return;
+				reactive.untracked(() => {
+					try {
+						fn(value);
+					} catch (error) {
+						reactive.runWithOwner(current.owner, () => reactive.protect(() => {
+							throw error;
+						}));
+					}
+				});
 			},
 			children(id, wanted) {
 				state(id)?.lazy.set(wanted);
