@@ -2575,21 +2575,27 @@ impl<M: TextEngine + 'static> LocalEngine<M> {
         self.driver.state.core.key_interest(id)
     }
 
-    /// `ref.measureNow()` from JS that runs outside the engine's calls into
-    /// it (a browser's own task): applies `ops` (what JS queued, in order),
-    /// lays the result out and measures node `id`. What the layout changed
-    /// goes out with the next [`LocalEngine::pump`]'s batch.
-    pub fn measure_now(&mut self, ops: Vec<Op>, id: NodeId) -> Option<nsh_core::Measurement> {
+    /// `ref.measureNow()` and `ref.resolvedStyle()` from JS that runs
+    /// outside the engine's calls into it (a browser's own task): applies
+    /// `ops` (what JS queued, in order), lays the result out and reads
+    /// `what` of node `id`. What the layout changed goes out with the next
+    /// [`LocalEngine::pump`]'s batch.
+    pub fn read_now(
+        &mut self,
+        ops: Vec<Op>,
+        id: NodeId,
+        what: nsh_core::ReadNow,
+    ) -> Option<nsh_core::JsonValue> {
         let _clock = self.driver.clock.enter();
         let _context = self.driver.context.enter();
         let driver = &mut *self.driver;
-        let measured = lend::LayOut::measure_now(&mut driver.state, ops, id);
+        let read = lend::LayOut::read_now(&mut driver.state, ops, id, what);
         if let Some(reason) = driver.state.stop_reason.take()
             && let Some(script) = &driver.script
         {
             script.stop(reason);
         }
-        measured
+        read
     }
 
     /// Handles the input sent since the last call, runs what is due
@@ -4095,7 +4101,12 @@ impl<M: TextEngine + 'static> State<M> {
 }
 
 impl<M: TextEngine + 'static> lend::LayOut for State<M> {
-    fn measure_now(&mut self, mut ops: Vec<Op>, id: NodeId) -> Option<nsh_core::Measurement> {
+    fn read_now(
+        &mut self,
+        mut ops: Vec<Op>,
+        id: NodeId,
+        what: nsh_core::ReadNow,
+    ) -> Option<nsh_core::JsonValue> {
         // The ops this turn took and has not applied yet come first
         // (`commit` takes them before it hands the events to JS).
         let mut all = std::mem::take(&mut self.ops);
@@ -4110,7 +4121,7 @@ impl<M: TextEngine + 'static> lend::LayOut for State<M> {
         // the turn's next round.
         self.core.take_list_binds(&mut self.binds);
         self.core.take_events(&mut self.events);
-        self.core.measure(id)
+        self.core.read_now(id, what)
     }
 }
 

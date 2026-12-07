@@ -1240,17 +1240,19 @@ fn request_frames() {
     }
 }
 
-/// `ref.measureNow()` from a task of the browser's own (the engine is not
-/// calling JS): the running app's engine applies `ops`, lays them out and
-/// measures node `id`, its changes going out with the next pump. `ops`
-/// back when no app runs or its engine is busy.
-pub(crate) fn measure_now(
+/// `ref.measureNow()` and `ref.resolvedStyle()` from a task of the
+/// browser's own (the engine is not calling JS): the running app's engine
+/// applies `ops`, lays them out and reads `what` of node `id`, its changes
+/// going out with the next pump. `ops` back when no app runs or its engine
+/// is busy.
+pub(crate) fn read_now(
     ops: Vec<nsh_core::Op>,
     id: nsh_core::NodeId,
-) -> Result<Option<nsh_core::Measurement>, Vec<nsh_core::Op>> {
+    what: nsh_core::ReadNow,
+) -> Result<Option<nsh_core::JsonValue>, Vec<nsh_core::Op>> {
     APP.with(|a| match a.try_borrow_mut() {
         Ok(mut app) => match app.as_mut() {
-            Some(app) => Ok(app.engine.measure_now(ops, id)),
+            Some(app) => Ok(app.engine.read_now(ops, id, what)),
             None => Err(ops),
         },
         Err(_) => Err(ops),

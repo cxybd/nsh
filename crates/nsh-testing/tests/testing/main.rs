@@ -729,6 +729,17 @@ fn view_styles_read_background_and_opacity() {
 }
 
 #[test]
+fn resolved_styles_read_what_view_and_span_styles_read() {
+    let file = todo()
+        .parent()
+        .unwrap()
+        .join("queries/ResolvedStyles.test.tsx");
+    let results = run_file(&test_run(None), &file, &mut |_| {}).unwrap();
+    assert_eq!(results.len(), 1);
+    assert!(results[0].failure.is_none(), "{:?}", results[0]);
+}
+
+#[test]
 fn layout_and_accessibility_read_what_is_on_screen() {
     let file = todo().parent().unwrap().join("queries/Layout.test.tsx");
     let results = run_file(&test_run(None), &file, &mut |_| {}).unwrap();

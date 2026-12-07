@@ -1,4 +1,5 @@
-//! The engine's state lent to JS while JS runs, for `ref.measureNow()`.
+//! The engine's state lent to JS while JS runs, for `ref.measureNow()` and
+//! `ref.resolvedStyle()`.
 //!
 //! The engine calls JS with its state borrowed mutably (an event's
 //! dispatch, a timer, a reply): JS cannot reach the core then. A
@@ -6,18 +7,18 @@
 //! returning, so the engine lends the state for the length of each call
 //! into JS ([`Lend::run`]): the caller hands its `&mut` over and cannot use
 //! it until the call returns, and the measurement, made from inside that
-//! call, is its only user meanwhile ([`Lend::measure`]).
+//! call, is its only user meanwhile ([`Lend::read`]).
 
 use std::{cell::Cell, ptr::NonNull};
 
-use nsh_core::{Measurement, NodeId, Op};
+use nsh_core::{JsonValue, NodeId, Op, ReadNow};
 
 /// What JS can ask of the lent state.
 pub(crate) trait LayOut {
     /// Applies the ops taken before `ops` and not applied yet, then `ops`,
-    /// lays the result out ([`nsh_core::Core::lay_out_now`]) and measures
-    /// node `id`.
-    fn measure_now(&mut self, ops: Vec<Op>, id: NodeId) -> Option<Measurement>;
+    /// lays the result out ([`nsh_core::Core::lay_out_now`]) and reads
+    /// `what` of node `id` ([`nsh_core::Core::read_now`]).
+    fn read_now(&mut self, ops: Vec<Op>, id: NodeId, what: ReadNow) -> Option<JsonValue>;
 }
 
 /// The state lent to the JS running now, if any.
@@ -39,12 +40,17 @@ impl Lend {
         f()
     }
 
-    /// Measures node `id` after applying `ops`, with the lent state; `ops`
-    /// back when no state is lent (JS runs outside an engine call: the
-    /// caller keeps them queued) or a measurement is under way.
-    pub(crate) fn measure(&self, ops: Vec<Op>, id: NodeId) -> Result<Option<Measurement>, Vec<Op>> {
-        // Taken while it measures: the measurement runs no JS, and a
-        // reentry would alias the state.
+    /// Reads `what` of node `id` after applying `ops`, with the lent state;
+    /// `ops` back when no state is lent (JS runs outside an engine call:
+    /// the caller keeps them queued) or a read is under way.
+    pub(crate) fn read(
+        &self,
+        ops: Vec<Op>,
+        id: NodeId,
+        what: ReadNow,
+    ) -> Result<Option<JsonValue>, Vec<Op>> {
+        // Taken while it reads: the read runs no JS, and a reentry would
+        // alias the state.
         let Some(state) = self.0.take() else {
             return Err(ops);
         };
@@ -53,8 +59,8 @@ impl Lend {
         // when that call returns, by `Restore`), so the state is alive and
         // nothing else uses it until then; taking it out of the cell keeps
         // this the only use.
-        let measured = unsafe { (*state.as_ptr()).measure_now(ops, id) };
+        let read = unsafe { (*state.as_ptr()).read_now(ops, id, what) };
         self.0.set(Some(state));
-        Ok(measured)
+        Ok(read)
     }
 }

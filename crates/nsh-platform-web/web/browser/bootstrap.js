@@ -3472,6 +3472,11 @@
 			if (id === void 0) throw new TypeError("nsh: not a node");
 			return call(316, [id]);
 		};
+		prototype.resolvedStyle = function() {
+			const id = values.nodeIds.get(this);
+			if (id === void 0) throw new TypeError("nsh: not a node");
+			return call(317, [id]);
+		};
 		prototype.measureScrollPosition = function() {
 			return measure(this, "scrollPosition");
 		};

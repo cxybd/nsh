@@ -546,6 +546,14 @@ pub(crate) const NODE_METHODS: &[(&str, c_int, &str, &str)] = &[
         ),
     ),
     (
+        "resolvedStyle",
+        0,
+        decl!("(): ResolvedStyle | null"),
+        decl!(
+            "The view's style as NSH resolved it and gave the platform (inline styles, classes and their states, what it inherits), at once: this turn's changes so far are laid out first, as `measureNow()` does, so classes and text are resolved. The values `nsh/test`'s `app.viewStyle` and `app.spanStyle` read: those the app set, an animation's end value while it runs. `text` for a `<Text>` (a block, or a span inside one). `null` when the view is not in the tree, or when called outside the engine's handling of an event, timer or callback."
+        ),
+    ),
+    (
         "measureScrollPosition",
         0,
         decl!("(): Promise<{ index: number; offset: number } | null>"),
@@ -670,7 +678,10 @@ unsafe extern "C" fn node_method(
         return crate::components::measure(cx, id);
     }
     if name == "measureNow" {
-        return crate::components::measure_now(cx, id);
+        return crate::components::read_now(cx, id, nsh_core::ReadNow::Measure);
+    }
+    if name == "resolvedStyle" {
+        return crate::components::read_now(cx, id, nsh_core::ReadNow::Style);
     }
     if name == "measureScrollPosition" {
         return crate::components::measure_scroll_position(cx, id);

@@ -98,8 +98,8 @@ pub(crate) struct Shared {
     pub(crate) measurer: RefCell<Option<TextMeasurer>>,
     /// Lays one line out for `measureText`'s font extent.
     pub(crate) line_measurer: RefCell<Option<LineExtentMeasurer>>,
-    /// Applies the queued ops, lays them out and measures a node for
-    /// `ref.measureNow()` (the engine's).
+    /// Applies the queued ops, lays them out and reads a node for
+    /// `ref.measureNow()` and `ref.resolvedStyle()` (the engine's).
     pub(crate) layout_measurer: RefCell<Option<LayoutMeasurer>>,
     /// The VM's limits.
     pub(crate) limits: Limits,
@@ -141,11 +141,17 @@ impl Shared {
 pub type TextMeasurer =
     Box<dyn Fn(&nsh_core::canvas::CanvasFont, &str) -> nsh_core::geometry::Points>;
 
-/// Applies `ops` (what JS queued, in order), lays the result out and
-/// measures node `id`, for `ref.measureNow()`; `ops` back, still to queue,
-/// when the engine cannot lay out now.
-pub type LayoutMeasurer =
-    Box<dyn Fn(Vec<Op>, nsh_core::NodeId) -> Result<Option<nsh_core::Measurement>, Vec<Op>>>;
+/// Applies `ops` (what JS queued, in order), lays the result out and reads
+/// what is asked of node `id`, for `ref.measureNow()` and
+/// `ref.resolvedStyle()`; `ops` back, still to queue, when the engine
+/// cannot lay out now.
+pub type LayoutMeasurer = Box<
+    dyn Fn(
+        Vec<Op>,
+        nsh_core::NodeId,
+        nsh_core::ReadNow,
+    ) -> Result<Option<nsh_core::JsonValue>, Vec<Op>>,
+>;
 
 /// Lays one line of `text` in `font` out: the font's ascent and descent on
 /// it, in points.
@@ -370,7 +376,8 @@ impl Host {
         *self.shared.line_measurer.borrow_mut() = Some(measurer);
     }
 
-    /// Sets what `ref.measureNow()` lays out and measures with.
+    /// Sets what `ref.measureNow()` and `ref.resolvedStyle()` lay out and
+    /// read with.
     pub fn set_layout_measurer(&mut self, measurer: LayoutMeasurer) {
         *self.shared.layout_measurer.borrow_mut() = Some(measurer);
     }

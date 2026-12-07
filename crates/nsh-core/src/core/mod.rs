@@ -15,6 +15,7 @@ mod parent_viewport;
 mod relations;
 mod renders;
 mod resize_anchor;
+mod resolved_style;
 mod scrollbars;
 mod selection_ends;
 mod services;
@@ -43,10 +44,13 @@ use taffy::{AvailableSpace, NodeId as LayoutId, Overflow, Position};
 
 #[doc(hidden)]
 pub use self::components::set_part_requester;
-pub use self::measure::{ListScrollPosition, Measurement};
 use self::{
     layout_tree::LayoutTree,
     list::{ExtraKind, Follow, ListState, PendingScroll, PinTarget},
+};
+pub use self::{
+    measure::{ListScrollPosition, Measurement},
+    resolved_style::ReadNow,
 };
 use crate::{
     animation::AnimationProp,
@@ -1183,6 +1187,9 @@ struct TextContext<P> {
     /// The UTF-16 offsets of the attachments of [`Self::text`] that are
     /// the horizontal padding of a span ([`span_padding`]), not views.
     spacers: Vec<u32>,
+    /// The nested `<Text>` spans of [`Self::text`] and where they are in
+    /// it (UTF-16, their padding included), for `ref.resolvedStyle()`.
+    spans: Vec<(NodeId, u32, u32)>,
     /// `text.layout_hash()`, computed once per content.
     layout_hash: u64,
     /// Platform typesetting state, created on first use.
@@ -1253,6 +1260,7 @@ impl<P> TextContext<P> {
             alignments: Default::default(),
             options: Default::default(),
             spacers: Vec::new(),
+            spans: Vec::new(),
             text,
             prepared: None,
             same_lines: None,
@@ -9960,6 +9968,7 @@ impl<M: TextEngine> Core<M> {
         let mut parts = TextAttachments {
             alignments: crate::AttachmentAlignments::default(),
             spacers: Vec::new(),
+            spans: Vec::new(),
             baselines: &baselines,
             next_baseline: 0,
         };
@@ -9967,6 +9976,7 @@ impl<M: TextEngine> Core<M> {
         let TextAttachments {
             alignments,
             spacers,
+            spans,
             ..
         } = parts;
         self.hide_attachments(key, false);
@@ -9985,6 +9995,7 @@ impl<M: TextEngine> Core<M> {
         let cx = self.text_cx(layout);
         cx.deferred = deferred;
         cx.spacers = spacers;
+        cx.spans = spans;
         let pretty_changed = cx.pretty.is_some() != pretty;
         if pretty_changed {
             cx.pretty = pretty.then(|| Box::new((f32::NAN, Points::ZERO)));
@@ -10119,6 +10130,7 @@ impl<M: TextEngine> Core<M> {
                     pad(out, &mut parts.spacers, first);
                     self.collect_text(c, inner, out, parts, in_press || press);
                     pad(out, &mut parts.spacers, last);
+                    parts.spans.push((child.id, start, out.len_utf16()));
                     // A link with a hint (its URL) hears the pointer come
                     // over its characters and leave them. A span that takes
                     // no presses (a `RichEditor`'s link mark: the editor's
@@ -14301,6 +14313,8 @@ struct TextAttachments<'a> {
     alignments: crate::AttachmentAlignments,
     /// The empty attachments standing for spans' horizontal padding.
     spacers: Vec<u32>,
+    /// The nested spans and their ranges ([`TextContext::spans`]).
+    spans: Vec<(NodeId, u32, u32)>,
     /// The baselines of their own the views holding text stand by
     /// ([`Core::attachment_baselines`]).
     baselines: &'a [(Key, Points)],

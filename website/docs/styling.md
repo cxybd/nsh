@@ -555,6 +555,22 @@ These keys and classes carry what native platforms do beyond CSS:
 
 Values that change also take numbers where CSS takes a string: `transform` as a list of steps, `translate` and `scale` as `[x, y]`, `boxShadow` and `textShadow` as layers.
 
+## Reading a view's resolved style
+
+In TSX, `ref.resolvedStyle()` returns a view's style as NSH resolved it from its inline styles, classes, states and what it inherits, the values the platform draws it with: `backgroundColor` (absent when transparent), `opacity`, `effectiveOpacity` (times every view's around it), `display`, `position`, `overflow`, `visibility`, `zIndex` and `transform` (the steps it is drawn with, absent when none moves it). On a `<Text>` it adds `text`, the style of its characters: `color`, `backgroundColor`, `fontSize`, `fontWeight`, `lineHeight` (absent for the font's natural line height), `letterSpacing`, `fontFamily` (absent for the system font), `italic`, `underline` and `lineThrough`; a block's own style, or for a span (a `Text` inside a `Text`) its first character's. A span has no box of its own, so it has no `display` or `position`. Colors are `#rrggbbaa` and lengths points, as `nsh/test`'s `app.viewStyle` and `app.spanStyle` report them.
+
+It answers at once: as `measureNow()` does, the changes made so far in the task are laid out first, so a class set a line before counts. The values are those the app set: while an animation runs, its end value. It returns `null` for a view that is not on screen, and when it runs outside an event, timer or callback the app handles.
+
+```tsx
+import { Text, type ViewRef } from "nsh";
+
+let title!: ViewRef;
+<Text ref={title} class="text-lg font-semibold">Inbox</Text>;
+
+const { text } = title.resolvedStyle()!;
+text?.fontSize; // 18
+```
+
 ## Related
 
 - [Tailwind](./tailwind.md): the same styles as classes, with variants for dark mode, pressed states and breakpoints, and their typed equivalents.

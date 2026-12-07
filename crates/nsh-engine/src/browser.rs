@@ -45,26 +45,29 @@ pub struct Services {
     /// The engine's clock, which the host's timers and `Date` read: a
     /// test's manual one moves only when the test moves it.
     pub clock: nsh_core::time::Clock,
-    /// What `ref.measureNow()` lays out and measures with.
+    /// What `ref.measureNow()` and `ref.resolvedStyle()` lay out and read
+    /// with.
     pub layout: LayoutNow,
 }
 
-/// `ref.measureNow()` from the browser's JS: the engine lends its state to
-/// each of its calls into JS, which this lays out and measures with.
+/// `ref.measureNow()` and `ref.resolvedStyle()` from the browser's JS: the
+/// engine lends its state to each of its calls into JS, which this lays
+/// out and reads with.
 #[derive(Clone, Default)]
 pub struct LayoutNow(Rc<crate::lend::Lend>);
 
 impl LayoutNow {
     /// Applies `ops` (what JS queued, in order), lays the result out and
-    /// measures node `id`. `ops` back when the engine is not calling JS
-    /// (the browser runs a task of its own): measure with
-    /// [`crate::LocalEngine::measure_now`] then.
-    pub fn measure(
+    /// reads `what` of node `id`. `ops` back when the engine is not calling
+    /// JS (the browser runs a task of its own): read with
+    /// [`crate::LocalEngine::read_now`] then.
+    pub fn read(
         &self,
         ops: Vec<Op>,
         id: NodeId,
-    ) -> Result<Option<nsh_core::Measurement>, Vec<Op>> {
-        self.0.measure(ops, id)
+        what: nsh_core::ReadNow,
+    ) -> Result<Option<nsh_core::JsonValue>, Vec<Op>> {
+        self.0.read(ops, id, what)
     }
 }
 

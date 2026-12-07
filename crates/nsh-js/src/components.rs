@@ -354,10 +354,11 @@ pub(crate) fn measure(cx: *mut JsContext, id: u32) -> JsValue {
     measure_with(cx, id, |call| Command::Measure { call })
 }
 
-/// `ref.measureNow()`: where node `id` is once the ops JS queued so far
+/// `ref.measureNow()` (`ReadNow::Measure`), `ref.resolvedStyle()`
+/// (`ReadNow::Style`): `what` of node `id` once the ops JS queued so far
 /// are laid out, which the engine does now (`Host::set_layout_measurer`);
 /// `null` when it cannot (the ops stay queued for the turn).
-pub(crate) fn measure_now(cx: *mut JsContext, id: u32) -> JsValue {
+pub(crate) fn read_now(cx: *mut JsContext, id: u32, what: nsh_core::ReadNow) -> JsValue {
     let shared = dom::shared(cx);
     let measurer = shared.layout_measurer.borrow();
     let Some(measurer) = measurer.as_ref() else {
@@ -365,8 +366,8 @@ pub(crate) fn measure_now(cx: *mut JsContext, id: u32) -> JsValue {
     };
     let mut ops = Vec::new();
     shared.take_ops(&mut ops);
-    match measurer(ops, id) {
-        Ok(Some(m)) => crate::host::json_to_js(cx, &m.to_json()),
+    match measurer(ops, id, what) {
+        Ok(Some(value)) => crate::host::json_to_js(cx, &value),
         Ok(None) => qjs::JS_NULL,
         Err(mut ops) => {
             // Back in front of what was queued since (nothing: no JS ran).

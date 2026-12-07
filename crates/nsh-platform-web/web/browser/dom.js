@@ -28,6 +28,8 @@ export function createDom(invoke, values, reactive, live, wake) {
   prototype.measure = function () { return measure(this); };
   // What `measure()` resolves to, laid out now (the realm's ops so far first).
   prototype.measureNow = function () { const id = values.nodeIds.get(this); if (id === undefined) throw new TypeError("nsh: not a node"); return call(316, [id]); };
+  // The view's style as the core resolved it, the realm's ops so far laid out first.
+  prototype.resolvedStyle = function () { const id = values.nodeIds.get(this); if (id === undefined) throw new TypeError("nsh: not a node"); return call(317, [id]); };
   prototype.measureScrollPosition = function () { return measure(this, "scrollPosition"); };
   const finalizers = new FinalizationRegistry(id => {
     if (live()) { invoke(307, [id]); values.nodes.delete(id); wake(); }

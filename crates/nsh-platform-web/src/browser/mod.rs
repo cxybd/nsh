@@ -66,7 +66,8 @@ struct Runtime {
     wake: RefCell<Option<std::sync::Arc<dyn Fn() + Send + Sync>>>,
     fonts: RefCell<Vec<String>>,
     options: RefCell<(Option<String>, Option<String>)>,
-    /// What `ref.measureNow()` lays out with (the engine's).
+    /// What `ref.measureNow()` and `ref.resolvedStyle()` lay out with (the
+    /// engine's).
     layout: RefCell<nsh_engine::browser::LayoutNow>,
 }
 impl Default for Runtime {
@@ -100,10 +101,15 @@ impl Default for Runtime {
     }
 }
 impl Runtime {
-    /// `ref.measureNow()` (op 316, `dom.js`): the ops the realm queued so
-    /// far, laid out now, and node `args[0]` measured; `null` when the
-    /// engine cannot lay out now (the ops stay queued for the turn).
-    fn measure_now(&self, args: &Value) -> Result<Value, nsh_core::element::PropError> {
+    /// `ref.measureNow()` (op 316, `dom.js`) and `ref.resolvedStyle()` (op
+    /// 317): the ops the realm queued so far, laid out now, and `what` of
+    /// node `args[0]` read; `null` when the engine cannot lay out now (the
+    /// ops stay queued for the turn).
+    fn read_now(
+        &self,
+        args: &Value,
+        what: nsh_core::ReadNow,
+    ) -> Result<Value, nsh_core::element::PropError> {
         let id = args
             .index(0)?
             .as_number()
@@ -114,16 +120,16 @@ impl Runtime {
         // The engine lends its state to its calls into the realm; a task of
         // the browser's own (a timer, a message) runs outside them, while
         // the engine waits for its next pump.
-        let measured = layout
-            .measure(ops, id)
-            .or_else(|ops| crate::measure_now(ops, id))
+        let read = layout
+            .read(ops, id, what)
+            .or_else(|ops| crate::read_now(ops, id, what))
             .unwrap_or_else(|ops| {
                 let mut queued = self.bindings.ops.borrow_mut();
                 let later = std::mem::replace(&mut *queued, ops);
                 queued.extend(later);
                 None
             });
-        let json = measured.map_or(nsh_core::JsonValue::Null, |m| m.to_json());
+        let json = read.unwrap_or(nsh_core::JsonValue::Null);
         let value = self.bindings.json(&json)?;
         Ok(Value(value.0[0] as u32))
     }
@@ -159,7 +165,8 @@ impl Runtime {
             900..=906 => self.standard.call(op, args),
             700..=702 => self.gestures.call(&self.bindings, op, args),
             313..=315 => self.dom.call(op, args),
-            316 => self.measure_now(args),
+            316 => self.read_now(args, nsh_core::ReadNow::Measure),
+            317 => self.read_now(args, nsh_core::ReadNow::Style),
             600..=605 => canvas::call(&self.bindings, op, args),
             500..=507 => self.animation.call(&self.bindings, op, args),
             450..=451 => keymap::call(&self.bindings, op, args),

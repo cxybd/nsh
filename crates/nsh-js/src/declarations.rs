@@ -209,6 +209,47 @@ export type ComponentHostProps = { [K in "class" | "classList" | "style" | "acti
 /** An operating system (`platform.os`). */
 export type OS = "ios" | "android" | "macos" | "windows" | "linux" | "web";
 
+/** A view's style as NSH resolved it (`ref.resolvedStyle()`). Colors are
+ * `#rrggbbaa`, lengths points. */
+export interface ResolvedStyle {
+  /** Its `backgroundColor`, absent when transparent. */
+  backgroundColor?: string;
+  /** Its own `opacity`. */
+  opacity: number;
+  /** The opacity it shows with: its own times every view's around it. */
+  effectiveOpacity: number;
+  /** Its `display`; absent for a span (a nested `<Text>`), which has no box of its own. */
+  display?: "flex" | "grid" | "block" | "flow-root" | "none";
+  /** Its `position`; absent for a span. */
+  position?: "static" | "relative" | "absolute" | "fixed" | "sticky";
+  /** Whether it clips what it holds to its bounds. */
+  overflow: "visible" | "hidden";
+  visibility: "visible" | "hidden";
+  zIndex: number;
+  /** The steps it is drawn with: its `translate`, `rotate` and `scale`, then its `transform`, after the perspective its parent gives it; fractions of its size in points, angles in degrees. Absent when none moves it. */
+  transform?: TransformStep[];
+  /** A `<Text>`'s characters: a block's own style, a span's first character's. Absent for other views and for an empty span. */
+  text?: ResolvedTextStyle;
+}
+
+/** The style of a text's characters (`ResolvedStyle.text`), as `nsh/test`'s
+ * `app.spanStyle` reports it. */
+export interface ResolvedTextStyle {
+  color: string;
+  /** The background a span's `backgroundColor` gives its characters. */
+  backgroundColor?: string;
+  fontSize: number;
+  fontWeight: number;
+  /** Absent for the font's natural line height. */
+  lineHeight?: number;
+  letterSpacing: number;
+  /** The `fontFamily` set, as written; absent for the system font. */
+  fontFamily?: string;
+  italic: boolean;
+  underline: boolean;
+  lineThrough: boolean;
+}
+
 export declare namespace JSX {
   /** What components return and children accept. */
   type Element = ViewRef | ArrayElement | (() => Element) | string | number | boolean | null | undefined;
@@ -288,6 +329,7 @@ pub(crate) const REFS: &[(&str, Option<&str>, &str, &[&str])] = &[
             "selectAll",
             "measure",
             "measureNow",
+            "resolvedStyle",
             "reveal",
             "animateLayout",
         ],

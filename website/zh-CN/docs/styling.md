@@ -533,6 +533,22 @@ view()
 
 会变化的值在 CSS 只接受字符串的地方也接受数字：`transform` 可以写成步骤列表，`translate` 和 `scale` 写成 `[x, y]`，`boxShadow` 和 `textShadow` 写成各层。
 
+## 读取视图解析后的样式
+
+在 TSX 中，`ref.resolvedStyle()` 返回 NSH 由视图的内联样式、类名、状态和继承所得解析出的样式，即平台绘制它所用的值：`backgroundColor`（透明时省略）、`opacity`、`effectiveOpacity`（乘以外围每个视图的不透明度）、`display`、`position`、`overflow`、`visibility`、`zIndex` 和 `transform`（绘制它所用的变换步骤，没有任何变换时省略）。对 `<Text>` 还会给出 `text`，即其字符的样式：`color`、`backgroundColor`、`fontSize`、`fontWeight`、`lineHeight`（采用字体自然行高时省略）、`letterSpacing`、`fontFamily`（系统字体时省略）、`italic`、`underline` 和 `lineThrough`；文本块给出它自身的样式，span（`Text` 里的 `Text`）给出其第一个字符的样式。span 没有自己的盒子，因此没有 `display` 和 `position`。颜色为 `#rrggbbaa`，长度单位为点，与 `nsh/test` 的 `app.viewStyle` 和 `app.spanStyle` 的报告方式一致。
+
+它立即返回：与 `measureNow()` 一样，先对本任务中此前的改动完成布局，因此前一行设置的类名已经生效。返回的是应用设置的值：动画运行期间是动画的终值。视图不在屏幕上时，或在应用处理的事件、定时器、回调之外调用时，返回 `null`。
+
+```tsx
+import { Text, type ViewRef } from "nsh";
+
+let title!: ViewRef;
+<Text ref={title} class="text-lg font-semibold">收件箱</Text>;
+
+const { text } = title.resolvedStyle()!;
+text?.fontSize; // 18
+```
+
 ## 相关内容
 
 - [Tailwind](./tailwind.md)：以类名表达同样的样式，并提供深色模式、按下状态和断点等变体，以及它们对应的类型化写法。

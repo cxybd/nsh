@@ -585,12 +585,14 @@ view()
 
 ## ref 方法
 
-在 TSX 中 `ref` 收到元素的 ref，类型是元素自己的：`View`、`Text`、`Image`、`Canvas`、`Overlay` 和 `Shader` 是 `ViewRef`（`focus`、`blur`、`measure`），其他元素是在 `ViewRef` 之上加上自身方法的类型：`InputRef`（`Input`）、`ScrollRef`（`Scroll`）、`ListRef`（`List`）、`WebViewRef`（`WebView`）、`VideoRef`（`Video`）和 `NativeComponentRef`（原生组件）。在 Rust 中，`element_ref()` 创建一个 `ElementRef` 句柄，由 `.element_ref(&handle)` 附加到元素上。它们的方法向原生视图发送命令，与同一轮中先前的改动按顺序执行。各元素页面会说明哪些方法适用。ref 变量请按元素自己的类型声明（`<Input>` 用 `let field!: InputRef`）：声明为 `ViewRef` 的变量不能用在 ref 带有自己方法的元素上。
+在 TSX 中 `ref` 收到元素的 ref，类型是元素自己的：`View`、`Text`、`Image`、`Canvas`、`Overlay` 和 `Shader` 是 `ViewRef`（`focus`、`blur`、`measure`、`measureNow`、`resolvedStyle`），其他元素是在 `ViewRef` 之上加上自身方法的类型：`InputRef`（`Input`）、`ScrollRef`（`Scroll`）、`ListRef`（`List`）、`WebViewRef`（`WebView`）、`VideoRef`（`Video`）和 `NativeComponentRef`（原生组件）。在 Rust 中，`element_ref()` 创建一个 `ElementRef` 句柄，由 `.element_ref(&handle)` 附加到元素上。它们的方法向原生视图发送命令，与同一轮中先前的改动按顺序执行。各元素页面会说明哪些方法适用。ref 变量请按元素自己的类型声明（`<Input>` 用 `let field!: InputRef`）：声明为 `ViewRef` 的变量不能用在 ref 带有自己方法的元素上。
 
 | 方法 | Rust | Ref | 说明 |
 |---|---|---|---|
 | `focus()` / `blur()` | `focus()` / `blur()` | `ViewRef` | 让 `<Input>` 获取焦点（弹出键盘），或让可按下的视图获得键盘焦点 / 失去焦点。 |
 | `measure()` | `measure()` | `ViewRef` | [视图的位置](../docs/touch-and-gestures.md)。 |
+| `measureNow()` | | `ViewRef` | 立即返回 `measure()` 的结果：先对本轮此前的改动完成布局（[视图的位置](../docs/touch-and-gestures.md)）。仅 TSX。 |
+| `resolvedStyle()` | | `ViewRef` | 立即返回 [NSH 解析后的视图样式](../docs/styling.md#读取视图解析后的样式)，`<Text>` 还包括其字符的样式。仅 TSX。 |
 | `reveal({ vertical?, horizontal?, animated? })` | `reveal(options)` | `ViewRef` | [滚动视图外围的滚动视图](../docs/scrolling.md#把视图滚到可见处)，让它显示出来。 |
 | `setSelection(start, end?)` | `set_selection(start, end)` | `InputRef` | 选中 `start..end`（UTF-16 单位）；省略 `end` 时为光标。 |
 | `insertText(text)` | `insert_text(text)` | `InputRef` | 以用户编辑的方式用 `text` 替换选区，是撤销历史中的一步（iOS、macOS、Linux、Web、无头测试）。 |

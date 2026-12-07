@@ -78,7 +78,8 @@ mod imp {
         package: Option<Arc<PackageInfo>>,
         /// Told of fatal errors ([`Bundle::trial`]).
         trial: Option<Arc<dyn crate::Trial>>,
-        /// The engine's state while JS runs, for `ref.measureNow()`.
+        /// The engine's state while JS runs, for `ref.measureNow()` and
+        /// `ref.resolvedStyle()`.
         lend: Rc<crate::lend::Lend>,
     }
 
@@ -170,11 +171,11 @@ mod imp {
             host.set_line_extent_measurer(Box::new(move |font, text| {
                 nsh_core::canvas::line_extent(&*line_engine, font, text)
             }));
-            // `ref.measureNow()` lays out with the state the engine lends
-            // to each call into JS.
+            // `ref.measureNow()` and `ref.resolvedStyle()` lay out with the
+            // state the engine lends to each call into JS.
             let lend = Rc::new(crate::lend::Lend::default());
             let lent = lend.clone();
-            host.set_layout_measurer(Box::new(move |ops, id| lent.measure(ops, id)));
+            host.set_layout_measurer(Box::new(move |ops, id, what| lent.read(ops, id, what)));
             host.set_environment(environment);
             host.set_displays(displays);
             host.set_tokens(tokens);

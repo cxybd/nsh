@@ -314,6 +314,12 @@ tap id:measure
 expect Sizes: 100x10 110x11 120x12 130x13 150x15 160x16
 expect Calls: 1
 covers [nsh:rt] ref
+# core-resolved-style
+tap id:case-core-resolved-style
+expect Read: none
+# Read in the press's turn: the class it changed, and the span's weight.
+tap id:dim
+expect Read: 40 3 flex 700
 # core-reveal
 tap id:case-core-reveal
 expect Called: none

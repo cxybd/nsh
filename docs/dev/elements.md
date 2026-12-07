@@ -388,7 +388,13 @@ misses the deadline is not waited for again until it catches up (`docs/dev/macos
   reports `onLayout` then and again if the turn moves it. Not laid out: list rows JS has not bound (the engine binds
   them between rounds) and writes inside a `batch()` still running. Outside the engine's calls (module evaluation)
   there is no state lent and it returns `null`; on the web, a task of the browser's own (a timer, a message) measures
-  through the running app's engine (`LocalEngine::measure_now`, op 316).
+  through the running app's engine (`LocalEngine::read_now`, op 316).
+- **`resolvedStyle()`** reads the view's style as the core mounted it, through the same lent state and layout as
+  `measureNow()` (`ReadNow::Style`, `Core::resolved_style`; op 317 on the web): the view's `MountItem::ViewStyle`
+  (background, opacity, overflow, visibility, transform), its `zIndex`, its layout style's `display` and `position`,
+  and for a `Text` its characters' style from the text it was mounted with (a block's paragraph strut, a span's first
+  character's run; `TextContext::spans` records where each span is). These are the values `nsh-testing`'s
+  `Screen::view_style` and `Screen::span_style` read from the mount batches; no style is computed for it.
 - **Touch** (React Native semantics): the `pointerEvents` style key (`none` inherited as CSS's, `box-none` / `box-only`
   React Native's, for the view alone), `hitSlop`, `delayLongPress`, `android={{ ripple }}`
   (`{ color, borderless, radius, foreground }`, Android only); press-in waits ~130ms inside scroll views; only the innermost
